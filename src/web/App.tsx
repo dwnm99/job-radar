@@ -389,6 +389,16 @@ export function App() {
             setSettings(updated);
           })
         }
+        onClearUnsaved={(thenRefresh) =>
+          runMutation(async () => {
+            await api.clearUnsavedJobs();
+            await loadJobs();
+            if (thenRefresh) {
+              const run = await api.updateDb();
+              setScrapeRun(run);
+            }
+          })
+        }
       />
     </div>
   );

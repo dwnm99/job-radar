@@ -84,6 +84,11 @@ export const api = {
     return res.run;
   },
 
+  async clearUnsavedJobs(): Promise<number> {
+    const res = await requestJson<{ deleted: number }>('/api/jobs/unsaved', { method: 'DELETE' });
+    return res.deleted;
+  },
+
   async cancelScrape(): Promise<void> {
     await requestJson('/api/scrape/cancel', { method: 'POST' });
   },

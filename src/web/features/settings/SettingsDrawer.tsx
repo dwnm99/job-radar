@@ -8,9 +8,17 @@ interface SettingsDrawerProps {
   detectedBrowsers: { chrome: string | null; firefox: string | null };
   onClose: () => void;
   onSave: (patch: Partial<AppSettings>) => Promise<void>;
+  onClearUnsaved: (thenRefresh: boolean) => Promise<void>;
 }
 
-export function SettingsDrawer({ open, settings, detectedBrowsers, onClose, onSave }: SettingsDrawerProps) {
+export function SettingsDrawer({
+  open,
+  settings,
+  detectedBrowsers,
+  onClose,
+  onSave,
+  onClearUnsaved,
+}: SettingsDrawerProps) {
   const [draft, setDraft] = useState<AppSettings | null>(settings);
   const [watchlistText, setWatchlistText] = useState('');
 
@@ -121,6 +129,42 @@ export function SettingsDrawer({ open, settings, detectedBrowsers, onClose, onSa
             style={{ borderColor: 'var(--border-default)' }}
             placeholder="One keyword per line"
           />
+        </section>
+
+        <section
+          className="space-y-2 text-sm pt-3 border-t"
+          style={{ borderColor: 'var(--border-default)' }}
+        >
+          <div className="font-semibold">Database Maintenance</div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Removes un-bookmarked vacancies from the local database. Saved jobs, blocked companies, and settings are kept.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm('Clear all unsaved jobs from the local database?')) {
+                  void onClearUnsaved(false);
+                }
+              }}
+              className="px-3 py-1.5 rounded border text-xs font-medium cursor-pointer"
+              style={{ borderColor: 'var(--border-default)', color: 'var(--legit-risk-text)' }}
+            >
+              Clear Unsaved Jobs
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm('Clear all unsaved jobs and run Update DB to re-scrape fresh listings?')) {
+                  void onClearUnsaved(true).then(() => onClose());
+                }
+              }}
+              className="px-3 py-1.5 rounded border text-xs font-medium cursor-pointer"
+              style={{ borderColor: 'var(--border-default)', color: 'var(--accent-text)' }}
+            >
+              Clear &amp; Refresh DB
+            </button>
+          </div>
         </section>
 
         <div className="flex justify-end gap-2 pt-2">

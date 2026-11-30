@@ -228,6 +228,14 @@ export function createApp(deps: { repos: Repositories; coordinator: ScrapeCoordi
     return c.json({ job });
   });
 
+  app.delete('/api/jobs/unsaved', (c) => {
+    if (coordinator.getActiveRun()) {
+      return c.json({ error: 'Cannot clear jobs while a scrape run is in progress' }, 409);
+    }
+    const deleted = repos.clearUnsavedJobs();
+    return c.json({ deleted });
+  });
+
   app.post('/api/resume/analyze', async (c) => {
     try {
       const form = await c.req.formData();

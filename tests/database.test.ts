@@ -197,6 +197,15 @@ describe('SQLite repositories', () => {
     const newest = repos.queryJobs({ sort: 'newest' });
     expect(newest[newest.length - 1]?.title).toBe('Data Analyst');
 
+    // clearUnsavedJobs removes only un-bookmarked jobs and keeps FTS index synced
+    const daId = titleOnly[0]!.id;
+    repos.saveJob(daId, 'saved', 'Keep this');
+    const deleted = repos.clearUnsavedJobs();
+    expect(deleted).toBe(2);
+    expect(repos.queryJobs()).toHaveLength(1);
+    expect(repos.queryJobs({ q: 'analyst' }).map((j) => j.title)).toEqual(['Data Analyst']);
+    expect(repos.queryJobs({ q: 'product' })).toHaveLength(0);
+
     db.close();
   });
 });

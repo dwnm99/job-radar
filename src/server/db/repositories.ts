@@ -516,10 +516,16 @@ export function createRepositories(db: DatabaseSync) {
     }));
   }
 
+  function clearUnsavedJobs(): number {
+    const res = db.prepare('DELETE FROM jobs WHERE id NOT IN (SELECT job_id FROM saved_jobs)').run();
+    return Number(res.changes ?? 0);
+  }
+
   return {
     upsertJobs,
     queryJobs,
     getJobById,
+    clearUnsavedJobs,
     saveJob,
     unsaveJob,
     listSavedJobs,
