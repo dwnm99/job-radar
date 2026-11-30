@@ -26,12 +26,31 @@ export interface JobSourceAdapter {
 
 export function stripHtml(html: string): string {
   return html
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<h[1-6]\b[^>]*>/gi, '\n\n## ')
+    .replace(/<\/h[1-6]>/gi, '\n\n')
+    .replace(/<li\b[^>]*>/gi, '\n- ')
+    .replace(/<\/li>/gi, '\n')
+    .replace(/<\/(p|div|section|article|ul|ol|tr|blockquote)>/gi, '\n\n')
+    .replace(/<(p|div|section|article|ul|ol|blockquote)\b[^>]*>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
-    .replace(/\s+/g, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/(?:&#39;|&apos;|&#x27;|&rsquo;|&lsquo;)/gi, "'")
+    .replace(/(?:&rdquo;|&ldquo;)/gi, '"')
+    .replace(/&mdash;/gi, '—')
+    .replace(/&ndash;/gi, '–')
+    .replace(/&bull;/gi, '•')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^##\s*$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 

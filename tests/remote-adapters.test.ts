@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { stripHtml } from '../src/server/scrapers/types.js';
 import { parseRemotivePayload } from '../src/server/scrapers/remotive.js';
 import { parseRemoteOkPayload } from '../src/server/scrapers/remoteok.js';
 import { parseJobicyPayload } from '../src/server/scrapers/jobicy.js';
@@ -107,5 +108,14 @@ describe('Global remote adapters parsers', () => {
     expect(remoteok[0]?.postedAt).toBeNull();
     expect(jobicy[0]?.postedAt).toBeNull();
     expect(wwr[0]?.postedAt).toBeNull();
+  });
+
+  it('preserves headings, paragraphs, and bullet lists in stripHtml', () => {
+    const html = '<h3>Responsibilities</h3><p>Lead the team.</p><ul><li>Build APIs</li><li>Review PRs</li></ul>';
+    const text = stripHtml(html);
+    expect(text).toContain('## Responsibilities');
+    expect(text).toContain('Lead the team.');
+    expect(text).toContain('- Build APIs');
+    expect(text).toContain('- Review PRs');
   });
 });

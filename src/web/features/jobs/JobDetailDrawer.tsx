@@ -173,14 +173,107 @@ export function JobDetailDrawer({ job, onSaveStatus, onBlockCompany }: JobDetail
         </section>
       )}
 
-      <section className="space-y-2">
+      <section className="space-y-3 max-w-prose">
         <h3 className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>
           Description
         </h3>
-        <p className="text-sm whitespace-pre-wrap leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-          {job.description || 'No full description scraped. Open the original listing link above to view complete details.'}
-        </p>
+        <FormattedDescription text={job.description} />
       </section>
+    </div>
+  );
+}
+
+type DescBlock =
+  | { type: 'heading'; text: string }
+  | { type: 'list'; items: string[] }
+  | { type: 'paragraph'; text: string };
+
+function parseDescriptionBlocks(raw: string): DescBlock[] {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return [];
+
+  // Fallback for legacy single-line scraped descriptions without newlines
+  let normalized = trimmed;
+  if (!normalized.includes('\n') && normalized.length > 360) {
+    const sentences = normalized.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g);
+    if (sentences && sentences.length > 3) {
+      const grouped: string[] = [];
+      for (let i = 0; i < sentences.length; i += 3) {
+        grouped.push(sentences.slice(i, i + 3).join('').trim());
+      }
+      normalized = grouped.join('\n\n');
+    }
+  }
+
+  const blocks: DescBlock[] = [];
+  const chunks = normalized.split(/\n{2,}/).map((c) => c.trim()).filter(Boolean);
+
+  for (const chunk of chunks) {
+    const lines = chunk.split('\n').map((l) => l.trim()).filter(Boolean);
+    const bulletLines = lines.filter((l) => /^[-•*]\s+/.test(l));
+
+    if (bulletLines.length === lines.length && bulletLines.length > 0) {
+      blocks.push({
+        type: 'list',
+        items: bulletLines.map((l) => l.replace(/^[-•*]\s+/, '').trim()),
+      });
+      continue;
+    }
+
+    for (const line of lines) {
+      if (line.startsWith('## ')) {
+        blocks.push({ type: 'heading', text: line.slice(3).trim() });
+      } else if (/^[-•*]\s+/.test(line)) {
+        const prev = blocks[blocks.length - 1];
+        const item = line.replace(/^[-•*]\s+/, '').trim();
+        if (prev?.type === 'list') prev.items.push(item);
+        else blocks.push({ type: 'list', items: [item] });
+      } else if (line.length <= 70 && line.endsWith(':') && !line.includes('. ')) {
+        blocks.push({ type: 'heading', text: line.slice(0, -1) });
+      } else {
+        blocks.push({ type: 'paragraph', text: line });
+      }
+    }
+  }
+
+  return blocks;
+}
+
+function FormattedDescription({ text }: { text: string }) {
+  const blocks = parseDescriptionBlocks(text);
+  if (blocks.length === 0) {
+    return (
+      <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+        No full description scraped. Open the original listing link above to view complete details.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-3 text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+      {blocks.map((block, idx) => {
+        if (block.type === 'heading') {
+          return (
+            <h4 key={idx} className="font-semibold text-sm pt-2" style={{ color: 'var(--text-primary)' }}>
+              {block.text}
+            </h4>
+          );
+        }
+        if (block.type === 'list') {
+          return (
+            <ul key={idx} className="list-disc pl-5 space-y-1.5" style={{ color: 'var(--text-secondary)' }}>
+              {block.items.map((item, i) => (
+                <li key={i}>{item}</li>
+              ))}
+            </ul>
+          );
+        }
+        return (
+          <p key={idx} style={{ color: 'var(--text-primary)' }}>
+            {block.text}
+          </p>
+        );
+      })}
     </div>
   );
 }
