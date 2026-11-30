@@ -53,4 +53,29 @@ describe('scoreJobLegitimacy', () => {
     expect(res.isStale).toBe(true);
     expect(res.signals.some((s) => s.code === 'stale_posting')).toBe(true);
   });
+
+  it('detects Indonesian +62 and 62 WhatsApp formats after WA', () => {
+    const plus62 = scoreJobLegitimacy({
+      source: 'glints',
+      sourceUrl: 'https://glints.com/id/opportunities/jobs/1001',
+      company: 'PT Contoh Maju',
+      description: 'Kirim lamaran lengkap dan hubungi WA: +62 812-3456-7890 untuk proses interview cepat.',
+      postedAt: '2026-11-29T00:00:00Z',
+      salaryMin: null,
+      salaryMax: null,
+      now: NOW,
+    });
+    const plain62 = scoreJobLegitimacy({
+      source: 'glints',
+      sourceUrl: 'https://glints.com/id/opportunities/jobs/1002',
+      company: 'PT Contoh Maju',
+      description: 'Silakan chat WA 6281234567890 untuk info lebih lanjut mengenai lowongan kerja ini.',
+      postedAt: '2026-11-29T00:00:00Z',
+      salaryMin: null,
+      salaryMax: null,
+      now: NOW,
+    });
+    expect(plus62.signals.some((s) => s.code === 'unofficial_contact')).toBe(true);
+    expect(plain62.signals.some((s) => s.code === 'unofficial_contact')).toBe(true);
+  });
 });

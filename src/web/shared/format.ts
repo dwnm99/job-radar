@@ -22,7 +22,9 @@ export function formatSalary(min: number | null, max: number | null, currency: s
 
 export function formatRelativeDate(iso: string | null): string {
   if (!iso) return 'Recent';
-  const diffDays = Math.floor((Date.now() - Date.parse(iso)) / (1000 * 60 * 60 * 24));
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return 'Recent';
+  const diffDays = Math.floor((Date.now() - ms) / (1000 * 60 * 60 * 24));
   if (diffDays <= 0) return 'Today';
   if (diffDays === 1) return '1d ago';
   return `${diffDays}d ago`;
@@ -33,4 +35,23 @@ export function getLegitBadgeStyle(score: number): { label: string; bg: string; 
   if (score >= 60) return { label: `Legit ${score}`, bg: 'var(--legit-good-bg)', text: 'var(--legit-good-text)' };
   if (score >= 40) return { label: `Caution ${score}`, bg: 'var(--legit-caution-bg)', text: 'var(--legit-caution-text)' };
   return { label: `Risk ${score}`, bg: 'var(--legit-risk-bg)', text: 'var(--legit-risk-text)' };
+}
+
+export function getWorkModeBadgeStyle(mode: WorkMode): { bg: string; text: string } {
+  switch (mode) {
+    case 'hybrid':
+      return { bg: 'var(--mode-hybrid-bg)', text: 'var(--mode-hybrid-text)' };
+    case 'remote_country':
+    case 'remote_worldwide':
+      return { bg: 'var(--mode-remote-bg)', text: 'var(--mode-remote-text)' };
+    case 'onsite':
+    case 'unknown':
+    default:
+      return { bg: 'var(--mode-onsite-bg)', text: 'var(--mode-onsite-text)' };
+  }
+}
+
+export function safeExternalUrl(url: string): string | undefined {
+  const trimmed = url.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : undefined;
 }

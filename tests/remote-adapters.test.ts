@@ -88,4 +88,24 @@ describe('Global remote adapters parsers', () => {
     expect(jobs[0]?.company).toBe('Acme Labs');
     expect(jobs[0]?.title).toBe('Full Stack Engineer');
   });
+
+  it('returns postedAt: null without throwing when remote feeds contain malformed dates', () => {
+    const remotive = parseRemotivePayload({
+      jobs: [{ url: 'https://remotive.com/jobs/bad-date', title: 'Engineer', publication_date: 'not-a-date' }],
+    });
+    const remoteok = parseRemoteOkPayload([
+      { url: 'https://remoteok.com/jobs/bad-date', position: 'Engineer', date: 'invalid-date' },
+    ]);
+    const jobicy = parseJobicyPayload({
+      jobs: [{ url: 'https://jobicy.com/jobs/bad-date', jobTitle: 'Engineer', pubDate: '??/??/????' }],
+    });
+    const wwr = parseWwrRss(
+      `<rss version="2.0"><channel><item><title>Acme: Engineer</title><link>https://weworkremotely.com/1</link><pubDate>bad-date</pubDate><description>Desc</description></item></channel></rss>`
+    );
+
+    expect(remotive[0]?.postedAt).toBeNull();
+    expect(remoteok[0]?.postedAt).toBeNull();
+    expect(jobicy[0]?.postedAt).toBeNull();
+    expect(wwr[0]?.postedAt).toBeNull();
+  });
 });

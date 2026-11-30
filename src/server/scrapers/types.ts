@@ -35,6 +35,14 @@ export function stripHtml(html: string): string {
     .trim();
 }
 
+export function toIsoOrNull(raw?: string | null): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const ms = Date.parse(trimmed);
+  return !Number.isNaN(ms) ? new Date(ms).toISOString() : null;
+}
+
 export function matchesQueryText(text: string, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;

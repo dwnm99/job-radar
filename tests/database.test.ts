@@ -112,4 +112,30 @@ describe('SQLite repositories', () => {
 
     db.close();
   });
+
+  it('rejects empty/suffix-only blocked company names and falls back to unknown on upsert', () => {
+    const db = createDatabase(':memory:');
+    const repos = createRepositories(db);
+
+    expect(() => repos.blockCompany('PT.')).toThrow();
+    expect(() => repos.blockCompany('...')).toThrow();
+
+    const result = repos.upsertJobs([
+      {
+        source: 'remotive',
+        sourceUrl: 'https://remotive.com/jobs/no-company',
+        title: 'Backend Engineer',
+        company: 'PT.',
+        locationRaw: 'Worldwide',
+        description: 'Build reliable backend APIs.',
+        tags: ['Node.js'],
+        postedAt: null,
+      },
+    ]);
+    expect(result.inserted).toBe(1);
+    const jobs = repos.queryJobs();
+    expect(jobs[0]?.companyNormalized).toBe('unknown');
+
+    db.close();
+  });
 });

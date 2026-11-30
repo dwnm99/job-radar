@@ -7,6 +7,11 @@ const STOP_WORDS = new Set([
   'yang', 'dan', 'untuk', 'dengan', 'dari', 'atau', 'pada', 'dalam', 'akan', 'kami', 'anda',
 ]);
 
+const GENERIC_ROLE_WORDS = new Set([
+  'developer', 'engineer', 'manager', 'staff', 'specialist', 'associate',
+  'lead', 'senior', 'junior', 'and',
+]);
+
 export function extractSkillsFromText(text: string): string[] {
   const found: string[] = [];
   for (const entry of SKILL_DICTIONARY) {
@@ -146,8 +151,13 @@ export function rankJobsForResume(
     // 15% role title match boost
     const titleLower = job.title.toLowerCase();
     const roleHit = input.roles.some((role) => {
-      const words = role.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
-      return words.length > 0 && words.some((w) => titleLower.includes(w));
+      const rLower = role.trim().toLowerCase();
+      if (!rLower) return false;
+      if (titleLower.includes(rLower)) return true;
+      const words = rLower
+        .split(/\s+/)
+        .filter((w) => w.length > 2 && !GENERIC_ROLE_WORDS.has(w));
+      return words.length > 0 && words.every((w) => titleLower.includes(w));
     });
     const roleScore = roleHit ? 15 : 0;
 

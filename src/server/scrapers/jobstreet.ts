@@ -46,8 +46,14 @@ export const jobstreetAdapter: JobSourceAdapter = {
   kind: 'browser',
   async search(query, ctx) {
     try {
-      const slug = query.query.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'jobs';
-      const url = `https://id.jobstreet.com/id/${encodeURIComponent(slug)}-jobs`;
+      const slug = query.query
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      const url = slug
+        ? `https://id.jobstreet.com/id/${encodeURIComponent(slug)}-jobs`
+        : 'https://id.jobstreet.com/id/jobs';
       const { html, title } = await fetchRenderedHtml(
         url,
         ctx.settings,

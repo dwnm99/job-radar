@@ -1,5 +1,11 @@
 import { SOURCE_META, type JobRecord } from '../../../shared/types.js';
-import { formatRelativeDate, formatSalary, getLegitBadgeStyle, WORK_MODE_LABELS } from '../../shared/format.js';
+import {
+  formatRelativeDate,
+  formatSalary,
+  getLegitBadgeStyle,
+  getWorkModeBadgeStyle,
+  WORK_MODE_LABELS,
+} from '../../shared/format.js';
 
 interface JobCardProps {
   job: JobRecord;
@@ -9,6 +15,7 @@ interface JobCardProps {
 
 export function JobCard({ job, selected, onSelect }: JobCardProps) {
   const legit = getLegitBadgeStyle(job.legitScore);
+  const modeStyle = getWorkModeBadgeStyle(job.workMode);
   const salary = formatSalary(job.salaryMin, job.salaryMax, job.salaryCurrency);
   const locationLabel = [job.city, job.country].filter(Boolean).join(', ') || job.locationRaw || 'Unknown';
 
@@ -39,7 +46,7 @@ export function JobCard({ job, selected, onSelect }: JobCardProps) {
         </span>
         <span
           className="text-xs px-2 py-0.5 rounded-full"
-          style={{ backgroundColor: 'var(--mode-hybrid-bg)', color: 'var(--mode-hybrid-text)' }}
+          style={{ backgroundColor: modeStyle.bg, color: modeStyle.text }}
         >
           {WORK_MODE_LABELS[job.workMode]}
         </span>

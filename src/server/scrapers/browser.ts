@@ -5,7 +5,9 @@ import type { AppSettings } from '../../shared/types.js';
 const CHROME_CANDIDATES = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-  `${process.env.LOCALAPPDATA || ''}\\Google\\Chrome\\Application\\chrome.exe`,
+  ...(process.env.LOCALAPPDATA
+    ? [`${process.env.LOCALAPPDATA}\\Google\\Chrome\\Application\\chrome.exe`]
+    : []),
   '/usr/bin/google-chrome',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 ];
@@ -53,13 +55,24 @@ async function launchBrowser(settings: AppSettings): Promise<Browser> {
   return chromium.launch({ executablePath, headless: settings.headless });
 }
 
+function createAbortError(): DOMException {
+  return new DOMException('Scrape aborted', 'AbortError');
+}
+
 export async function fetchRenderedHtml(
   url: string,
   settings: AppSettings,
   signal: AbortSignal,
   waitSelector?: string
 ): Promise<{ html: string; title: string }> {
+  if (signal.aborted) {
+    throw createAbortError();
+  }
   const browser = await launchBrowser(settings);
+  if (signal.aborted) {
+    await browser.close().catch(() => {});
+    throw createAbortError();
+  }
   const onAbort = () => {
     void browser.close().catch(() => {});
   };

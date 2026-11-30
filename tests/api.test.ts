@@ -114,6 +114,10 @@ describe('Hono API routes & ScrapeCoordinator', () => {
       expect(badScoreRes.status).toBe(400);
       const badDaysRes = await app.request('/api/jobs?postedWithinDays=Infinity');
       expect(badDaysRes.status).toBe(400);
+      const hugeDaysRes = await app.request('/api/jobs?postedWithinDays=99999');
+      expect(hugeDaysRes.status).toBe(400);
+      const negativeDaysRes = await app.request('/api/jobs?postedWithinDays=-1');
+      expect(negativeDaysRes.status).toBe(400);
 
       const jobsRes = await app.request('/api/jobs?workModes=remote_worldwide');
       expect(jobsRes.status).toBe(200);
@@ -144,6 +148,30 @@ describe('Hono API routes & ScrapeCoordinator', () => {
         body: JSON.stringify({ rawText: 123, skills: 'React', roles: [] }),
       });
       expect(invalidMatchFieldsRes.status).toBe(400);
+
+      const invalidNestedFiltersRes = await app.request('/api/resume/match', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rawText: 'Frontend Engineer',
+          skills: ['React'],
+          roles: ['Frontend Developer'],
+          filters: { workModes: ['teleport'], postedWithinDays: 99999 },
+        }),
+      });
+      expect(invalidNestedFiltersRes.status).toBe(400);
+
+      const badNestedBooleanRes = await app.request('/api/resume/match', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rawText: 'Frontend Engineer',
+          skills: ['React'],
+          roles: ['Frontend Developer'],
+          filters: { hideFlagged: 'yes' },
+        }),
+      });
+      expect(badNestedBooleanRes.status).toBe(400);
 
       const matchRes = await app.request('/api/resume/match', {
         method: 'POST',
@@ -197,6 +225,20 @@ describe('Hono API routes & ScrapeCoordinator', () => {
         body: JSON.stringify({ displayName: '   ' }),
       });
       expect(badBlockRes.status).toBe(400);
+
+      const suffixOnlyBlockRes = await app.request('/api/blocked', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName: 'PT.' }),
+      });
+      expect(suffixOnlyBlockRes.status).toBe(400);
+
+      const punctOnlyBlockRes = await app.request('/api/blocked', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName: '...' }),
+      });
+      expect(punctOnlyBlockRes.status).toBe(400);
 
       await app.request('/api/blocked', {
         method: 'POST',

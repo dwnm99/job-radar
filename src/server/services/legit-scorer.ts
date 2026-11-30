@@ -7,7 +7,7 @@ const MLM_HYPE_PATTERN =
   /\b(penghasilan tidak terbatas|gaji puluhan juta|tanpa pengalaman gaji|rekrut member|bisnis rumahan modal kecil|unlimited passive income|get rich quick|multi[- ]level marketing|mlm)\b/i;
 
 const UNOFFICIAL_CONTACT_PATTERN =
-  /(?:wa\.me\/|whatsapp|\bwa\b\s*[:.]?\s*0?8\d{8,}|t\.me\/|telegram\s*@|[\w.+-]+@(?:gmail|yahoo|hotmail|outlook)\.com)/i;
+  /(?:wa\.me\/|whatsapp|\bwa\b\s*[:.]?\s*(?:\+?62\s*|0)?8[\d\s-]{7,}|t\.me\/|telegram\s*@|[\w.+-]+@(?:gmail|yahoo|hotmail|outlook)\.com)/i;
 
 const ANONYMOUS_EMPLOYER_PATTERN =
   /^(confidential(?:\s+company)?|anonymous(?:\s+company)?|undisclosed(?:\s+company)?|private company|perusahaan rahasia|rahasia|n\/a|unknown|-)$/i;

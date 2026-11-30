@@ -106,6 +106,39 @@ describe('rankJobsForResume', () => {
     expect(matched.filter((s) => s.toLowerCase() === 'react')).toEqual(['React']);
     expect(matched.filter((s) => s.toLowerCase() === 'typescript')).toEqual(['TypeScript']);
   });
+
+  it('does not grant the role boost to unrelated titles sharing generic nouns like Developer', () => {
+    const backendJob = makeJob({
+      id: 'be',
+      title: 'Backend Developer',
+      description: 'Build services and APIs.',
+      tags: ['Node.js'],
+    });
+    const frontendJob = makeJob({
+      id: 'fe',
+      title: 'Frontend Developer',
+      description: 'Build services and APIs.',
+      tags: ['Node.js'],
+    });
+
+    const withRole = rankJobsForResume([backendJob, frontendJob], {
+      rawText: 'Node.js services and APIs',
+      skills: ['Node.js'],
+      roles: ['Frontend Developer'],
+    });
+    const withoutRole = rankJobsForResume([backendJob, frontendJob], {
+      rawText: 'Node.js services and APIs',
+      skills: ['Node.js'],
+      roles: [],
+    });
+
+    const beWithRole = withRole.find((j) => j.id === 'be')!.matchScore!;
+    const feWithRole = withRole.find((j) => j.id === 'fe')!.matchScore!;
+    const beWithoutRole = withoutRole.find((j) => j.id === 'be')!.matchScore!;
+
+    expect(beWithRole).toBe(beWithoutRole);
+    expect(feWithRole - beWithRole).toBe(15);
+  });
 });
 
 describe('extractResumeText', () => {

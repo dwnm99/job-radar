@@ -12,6 +12,12 @@ describe('normalizeCompanyName', () => {
     expect(normalizeCompanyName('Acme Labs, Inc.')).toBe('acme labs');
     expect(normalizeCompanyName('CV Maju Jaya')).toBe('maju jaya');
   });
+
+  it('normalizes suffix-only or punctuation-only company names to empty string', () => {
+    expect(normalizeCompanyName('PT.')).toBe('');
+    expect(normalizeCompanyName('Inc.')).toBe('');
+    expect(normalizeCompanyName('...')).toBe('');
+  });
 });
 
 describe('normalizeWorkModeAndLocation', () => {
@@ -49,6 +55,11 @@ describe('normalizeWorkModeAndLocation', () => {
 describe('parseSalaryRange', () => {
   it('parses IDR juta ranges', () => {
     expect(parseSalaryRange('Rp 12 - 18 juta / bulan')).toEqual({
+      min: 12_000_000,
+      max: 18_000_000,
+      currency: 'IDR',
+    });
+    expect(parseSalaryRange('12 - 18 juta')).toEqual({
       min: 12_000_000,
       max: 18_000_000,
       currency: 'IDR',

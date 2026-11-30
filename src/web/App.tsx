@@ -46,7 +46,10 @@ export function App() {
   });
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
+  const loadSeqRef = useRef(0);
+
   const loadJobs = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     try {
       const nextFilters = { ...filters, q: queryInput.trim() || undefined };
       const list = resume
@@ -57,12 +60,14 @@ export function App() {
             filters: nextFilters,
           })
         : await api.listJobs(nextFilters);
+      if (seq !== loadSeqRef.current) return;
       setJobs(list);
       setSelectedId((prev) => {
         if (list.length === 0) return null;
         return list.some((j) => j.id === prev) ? prev : list[0]!.id;
       });
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setErrorBanner((err as Error).message);
     }
   }, [filters, queryInput, resume, activeRoles]);
@@ -71,15 +76,19 @@ export function App() {
   loadJobsRef.current = loadJobs;
 
   const loadAuxiliary = useCallback(async () => {
-    const [saved, blocked, cfg] = await Promise.all([
-      api.listSaved(),
-      api.listBlocked(),
-      api.getSettings(),
-    ]);
-    setSavedJobs(saved);
-    setBlockedCompanies(blocked);
-    setSettings(cfg.settings);
-    setDetectedBrowsers(cfg.detectedBrowsers);
+    try {
+      const [saved, blocked, cfg] = await Promise.all([
+        api.listSaved(),
+        api.listBlocked(),
+        api.getSettings(),
+      ]);
+      setSavedJobs(saved);
+      setBlockedCompanies(blocked);
+      setSettings(cfg.settings);
+      setDetectedBrowsers(cfg.detectedBrowsers);
+    } catch (err) {
+      setErrorBanner((err as Error).message);
+    }
   }, []);
 
   useEffect(() => {
@@ -273,7 +282,7 @@ export function App() {
         </div>
       )}
 
-      <ScrapeProgressStrip run={scrapeRun} onCancel={() => void api.cancelScrape()} />
+      <ScrapeProgressStrip run={scrapeRun} onCancel={() => void runMutation(() => api.cancelScrape())} />
 
       {tab === 'all' && (
         <main className="flex-1 flex min-h-0 overflow-hidden">

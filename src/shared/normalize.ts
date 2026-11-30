@@ -1,6 +1,6 @@
 import type { WorkMode } from './types.js';
 
-const LEGAL_PREFIXES = /^(pt|cv|ud|pd|yayasan)\.?\s+/i;
+const LEGAL_PREFIXES = /^(pt|cv|ud|pd|yayasan)\b\.?\s*/i;
 const LEGAL_SUFFIXES = /\b(tbk|persero|inc|llc|ltd|pte\.?\s*ltd|corp|co\.?\s*ltd|gmbh|sdn\.?\s*bhd)\.?$/gi;
 
 const ID_CITY_ALIASES: Array<[RegExp, string]> = [
@@ -154,7 +154,7 @@ export function parseSalaryRange(text?: string | null): {
   if (parsed.length === 0) return { min: null, max: null, currency: null };
   const min = parsed[0] ?? null;
   const max = parsed[1] ?? min;
-  return { min, max, currency: currency ?? 'USD' };
+  return { min, max, currency: currency ?? (hasJuta ? 'IDR' : 'USD') };
 }
 
 export function computeDedupeKey(input: {

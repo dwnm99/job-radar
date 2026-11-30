@@ -1,5 +1,6 @@
 import { ExternalLink, Trash2 } from 'lucide-react';
 import { SOURCE_META, type JobRecord, type SavedStatus } from '../../../shared/types.js';
+import { safeExternalUrl } from '../../shared/format.js';
 
 interface SavedViewProps {
   jobs: JobRecord[];
@@ -49,7 +50,7 @@ export function SavedView({ jobs, onChangeStatus, onRemove }: SavedViewProps) {
           </select>
 
           <a
-            href={job.sourceUrl}
+            href={safeExternalUrl(job.sourceUrl)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-sm underline"

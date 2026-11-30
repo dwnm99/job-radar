@@ -1,5 +1,5 @@
 import type { RawJob } from '../../shared/types.js';
-import { matchesQueryText, stripHtml, type JobSourceAdapter } from './types.js';
+import { matchesQueryText, stripHtml, toIsoOrNull, type JobSourceAdapter } from './types.js';
 
 interface RemoteOkItem {
   url?: string;
@@ -39,7 +39,7 @@ export function parseRemoteOkPayload(data: unknown, query = ''): RawJob[] {
       salaryCurrency: j.salary_min || j.salary_max ? 'USD' : null,
       description: desc,
       tags,
-      postedAt: j.date ? new Date(j.date).toISOString() : null,
+      postedAt: toIsoOrNull(j.date),
     });
   }
   return out;

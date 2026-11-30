@@ -12,13 +12,16 @@ import {
   type WorkMode,
 } from '../shared/types.js';
 import type { Repositories } from './db/repositories.js';
+import { normalizeCompanyName } from '../shared/normalize.js';
 import { ScrapeConflictError, type ScrapeCoordinator } from './services/scrape-coordinator.js';
 import { detectLocalBrowsers } from './scrapers/browser.js';
 import { extractResumeText } from './services/resume-parser.js';
 import { analyzeResumeText, rankJobsForResume } from './services/resume-matcher.js';
 
 const MAX_RESUME_BYTES = 10 * 1024 * 1024;
+const MAX_POSTED_WITHIN_DAYS = 3650;
 const VALID_SOURCES = new Set<string>(ALL_SOURCES);
+const VALID_WORK_MODES = new Set<string>(['onsite', 'hybrid', 'remote_country', 'remote_worldwide', 'unknown']);
 const VALID_SAVED_STATUSES = new Set<string>(['saved', 'applied', 'interview', 'rejected']);
 
 function parseCsv<T extends string>(val: string | undefined): T[] | undefined {
@@ -103,6 +106,66 @@ function validateSettingsPatch(
   return { ok: true, patch };
 }
 
+function validateFiltersObject(
+  raw: Record<string, unknown>
+): { ok: true; filters: JobSearchFilters } | { ok: false; error: string } {
+  const filters: JobSearchFilters = {};
+  if (raw.q !== undefined) {
+    if (typeof raw.q !== 'string') return { ok: false, error: 'filters.q must be a string' };
+    filters.q = raw.q;
+  }
+  if (raw.country !== undefined) {
+    if (typeof raw.country !== 'string') return { ok: false, error: 'filters.country must be a string' };
+    filters.country = raw.country;
+  }
+  if (raw.city !== undefined) {
+    if (typeof raw.city !== 'string') return { ok: false, error: 'filters.city must be a string' };
+    filters.city = raw.city;
+  }
+  if (raw.workModes !== undefined) {
+    if (!Array.isArray(raw.workModes) || !raw.workModes.every((m) => typeof m === 'string' && VALID_WORK_MODES.has(m))) {
+      return { ok: false, error: 'filters.workModes must be an array of valid work modes' };
+    }
+    filters.workModes = raw.workModes as WorkMode[];
+  }
+  if (raw.sources !== undefined) {
+    if (!isValidSourceList(raw.sources)) {
+      return { ok: false, error: 'filters.sources must be an array of valid source IDs' };
+    }
+    filters.sources = raw.sources;
+  }
+  if (raw.minLegitScore !== undefined) {
+    if (typeof raw.minLegitScore !== 'number' || !Number.isFinite(raw.minLegitScore)) {
+      return { ok: false, error: 'filters.minLegitScore must be a finite number' };
+    }
+    filters.minLegitScore = raw.minLegitScore;
+  }
+  if (raw.postedWithinDays !== undefined) {
+    if (
+      typeof raw.postedWithinDays !== 'number' ||
+      !Number.isFinite(raw.postedWithinDays) ||
+      raw.postedWithinDays < 0 ||
+      raw.postedWithinDays > MAX_POSTED_WITHIN_DAYS
+    ) {
+      return { ok: false, error: `filters.postedWithinDays must be a finite number between 0 and ${MAX_POSTED_WITHIN_DAYS}` };
+    }
+    filters.postedWithinDays = raw.postedWithinDays;
+  }
+  if (raw.hideFlagged !== undefined) {
+    if (typeof raw.hideFlagged !== 'boolean') return { ok: false, error: 'filters.hideFlagged must be a boolean' };
+    filters.hideFlagged = raw.hideFlagged;
+  }
+  if (raw.hideStale !== undefined) {
+    if (typeof raw.hideStale !== 'boolean') return { ok: false, error: 'filters.hideStale must be a boolean' };
+    filters.hideStale = raw.hideStale;
+  }
+  if (raw.includeBlocked !== undefined) {
+    if (typeof raw.includeBlocked !== 'boolean') return { ok: false, error: 'filters.includeBlocked must be a boolean' };
+    filters.includeBlocked = raw.includeBlocked;
+  }
+  return { ok: true, filters };
+}
+
 export function createApp(deps: { repos: Repositories; coordinator: ScrapeCoordinator }) {
   const { repos, coordinator } = deps;
   const app = new Hono();
@@ -115,8 +178,14 @@ export function createApp(deps: { repos: Repositories; coordinator: ScrapeCoordi
       return c.json({ error: 'minLegitScore must be a finite number' }, 400);
     }
     const postedWithin = parseOptionalFiniteNumber(c.req.query('postedWithinDays'));
-    if (!postedWithin.valid) {
-      return c.json({ error: 'postedWithinDays must be a finite number' }, 400);
+    if (
+      !postedWithin.valid ||
+      (postedWithin.value !== undefined && (postedWithin.value < 0 || postedWithin.value > MAX_POSTED_WITHIN_DAYS))
+    ) {
+      return c.json(
+        { error: `postedWithinDays must be a finite number between 0 and ${MAX_POSTED_WITHIN_DAYS}` },
+        400
+      );
     }
 
     const filters: JobSearchFilters = {
@@ -178,11 +247,18 @@ export function createApp(deps: { repos: Repositories; coordinator: ScrapeCoordi
     if (!isStringArray(body.roles)) {
       return c.json({ error: 'roles must be an array of strings' }, 400);
     }
-    if (body.filters !== undefined && !isPlainObject(body.filters)) {
-      return c.json({ error: 'filters must be an object' }, 400);
+    let filters: JobSearchFilters = {};
+    if (body.filters !== undefined) {
+      if (!isPlainObject(body.filters)) {
+        return c.json({ error: 'filters must be an object' }, 400);
+      }
+      const validatedFilters = validateFiltersObject(body.filters);
+      if (!validatedFilters.ok) {
+        return c.json({ error: validatedFilters.error }, 400);
+      }
+      filters = validatedFilters.filters;
     }
 
-    const filters = (body.filters as JobSearchFilters | undefined) ?? {};
     const candidates = repos.queryJobs({ ...filters, limit: 500 });
     const ranked = rankJobsForResume(candidates, {
       rawText: body.rawText,
@@ -338,6 +414,9 @@ export function createApp(deps: { repos: Repositories; coordinator: ScrapeCoordi
     }
     if (typeof body.displayName !== 'string' || body.displayName.trim().length === 0) {
       return c.json({ error: 'displayName is required' }, 400);
+    }
+    if (!normalizeCompanyName(body.displayName)) {
+      return c.json({ error: 'displayName must contain a valid company name' }, 400);
     }
     if (body.reason !== undefined && typeof body.reason !== 'string') {
       return c.json({ error: 'reason must be a string' }, 400);

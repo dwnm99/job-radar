@@ -1,5 +1,5 @@
 import type { RawJob } from '../../shared/types.js';
-import { stripHtml, type JobSourceAdapter } from './types.js';
+import { stripHtml, toIsoOrNull, type JobSourceAdapter } from './types.js';
 
 interface JobicyResponse {
   jobs?: Array<{
@@ -37,7 +37,7 @@ export function parseJobicyPayload(data: JobicyResponse): RawJob[] {
         salaryCurrency: j.salaryCurrency || (minNum > 0 ? 'USD' : null),
         description: stripHtml(j.jobDescription || j.jobExcerpt || ''),
         tags: Array.isArray(j.jobIndustry) ? j.jobIndustry.map(String) : [],
-        postedAt: j.pubDate ? new Date(j.pubDate).toISOString() : null,
+        postedAt: toIsoOrNull(j.pubDate),
       };
     });
 }

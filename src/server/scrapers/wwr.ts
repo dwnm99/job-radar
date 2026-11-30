@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import type { RawJob } from '../../shared/types.js';
-import { matchesQueryText, stripHtml, type JobSourceAdapter } from './types.js';
+import { matchesQueryText, stripHtml, toIsoOrNull, type JobSourceAdapter } from './types.js';
 
 export function parseWwrRss(xml: string, query = ''): RawJob[] {
   const $ = cheerio.load(xml, { xmlMode: true });
@@ -31,7 +31,7 @@ export function parseWwrRss(xml: string, query = ''): RawJob[] {
       workModeHint: isGlobal ? 'remote_worldwide' : 'remote_country',
       description: desc,
       tags: [],
-      postedAt: pubDate && !Number.isNaN(Date.parse(pubDate)) ? new Date(pubDate).toISOString() : null,
+      postedAt: toIsoOrNull(pubDate),
     });
   });
 

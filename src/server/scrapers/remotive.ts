@@ -1,5 +1,5 @@
 import type { RawJob } from '../../shared/types.js';
-import { stripHtml, type JobSourceAdapter } from './types.js';
+import { stripHtml, toIsoOrNull, type JobSourceAdapter } from './types.js';
 
 interface RemotiveResponse {
   jobs?: Array<{
@@ -30,7 +30,7 @@ export function parseRemotivePayload(data: RemotiveResponse): RawJob[] {
         salaryText: j.salary || undefined,
         description: stripHtml(j.description || ''),
         tags: Array.isArray(j.tags) ? j.tags : [],
-        postedAt: j.publication_date ? new Date(j.publication_date).toISOString() : null,
+        postedAt: toIsoOrNull(j.publication_date),
       };
     });
 }

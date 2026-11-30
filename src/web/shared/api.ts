@@ -11,8 +11,16 @@ import type {
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
-  const data = await res.json();
-  if (!res.ok) throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
+  const text = await res.text();
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    throw new Error(`Request failed (${res.status})`);
+  }
+  if (!res.ok) {
+    throw new Error((data as { error?: string } | null)?.error || `Request failed (${res.status})`);
+  }
   return data as T;
 }
 

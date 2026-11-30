@@ -81,6 +81,8 @@ function rowToJob(row: JobRow): JobRecord {
 
 export function createRepositories(db: DatabaseSync) {
   function upsertJobs(rawJobs: RawJob[]): { found: number; inserted: number } {
+    if (rawJobs.length === 0) return { found: 0, inserted: 0 };
+
     const nowIso = new Date().toISOString();
     let inserted = 0;
 
@@ -100,80 +102,91 @@ export function createRepositories(db: DatabaseSync) {
       WHERE dedupe_hash = ?
     `);
 
-    for (const raw of rawJobs) {
-      if (!raw.title?.trim() || !raw.sourceUrl?.trim()) continue;
-      const defaultCountry = SOURCE_META[raw.source].region === 'Indonesia' ? 'Indonesia' : null;
-      const companyNormalized = normalizeCompanyName(raw.company || 'unknown');
-      const { workMode, city, country } = normalizeWorkModeAndLocation({
-        locationRaw: raw.locationRaw,
-        title: raw.title,
-        description: raw.description,
-        workModeHint: raw.workModeHint,
-        defaultCountry,
-      });
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const raw of rawJobs) {
+        if (!raw.title?.trim() || !raw.sourceUrl?.trim()) continue;
+        const defaultCountry = SOURCE_META[raw.source].region === 'Indonesia' ? 'Indonesia' : null;
+        const companyNormalized = normalizeCompanyName(raw.company || '') || 'unknown';
+        const { workMode, city, country } = normalizeWorkModeAndLocation({
+          locationRaw: raw.locationRaw,
+          title: raw.title,
+          description: raw.description,
+          workModeHint: raw.workModeHint,
+          defaultCountry,
+        });
 
-      const parsedSalary =
-        raw.salaryMin || raw.salaryMax
-          ? { min: raw.salaryMin ?? null, max: raw.salaryMax ?? null, currency: raw.salaryCurrency ?? null }
-          : parseSalaryRange(raw.salaryText);
+        const parsedSalary =
+          raw.salaryMin || raw.salaryMax
+            ? { min: raw.salaryMin ?? null, max: raw.salaryMax ?? null, currency: raw.salaryCurrency ?? null }
+            : parseSalaryRange(raw.salaryText);
 
-      const dedupeKey = computeDedupeKey({
-        companyNormalized,
-        title: raw.title,
-        workMode,
-        country,
-        city,
-      });
-      const dedupeHash = createHash('sha256').update(dedupeKey).digest('hex');
-
-      const legit = scoreJobLegitimacy({
-        source: raw.source,
-        sourceUrl: raw.sourceUrl,
-        company: raw.company,
-        description: raw.description,
-        postedAt: raw.postedAt ?? null,
-        salaryMin: parsedSalary.min,
-        salaryMax: parsedSalary.max,
-      });
-
-      const existing = findStmt.get(dedupeHash);
-      if (existing) {
-        updateStmt.run(
-          nowIso,
-          raw.description,
-          raw.description,
-          legit.score,
-          JSON.stringify(legit.signals),
-          legit.isStale ? 1 : 0,
-          dedupeHash
-        );
-      } else {
-        insertStmt.run(
-          randomUUID(),
-          dedupeHash,
-          raw.source,
-          raw.sourceUrl,
-          raw.title.trim(),
-          (raw.company || 'Unknown').trim(),
+        const dedupeKey = computeDedupeKey({
           companyNormalized,
-          (raw.locationRaw || '').trim(),
-          city,
-          country,
+          title: raw.title,
           workMode,
-          parsedSalary.min,
-          parsedSalary.max,
-          parsedSalary.currency,
-          raw.description || '',
-          JSON.stringify(raw.tags || []),
-          raw.postedAt ?? null,
-          nowIso,
-          nowIso,
-          legit.score,
-          JSON.stringify(legit.signals),
-          legit.isStale ? 1 : 0
-        );
-        inserted += 1;
+          country,
+          city,
+        });
+        const dedupeHash = createHash('sha256').update(dedupeKey).digest('hex');
+
+        const legit = scoreJobLegitimacy({
+          source: raw.source,
+          sourceUrl: raw.sourceUrl,
+          company: raw.company,
+          description: raw.description,
+          postedAt: raw.postedAt ?? null,
+          salaryMin: parsedSalary.min,
+          salaryMax: parsedSalary.max,
+        });
+
+        const existing = findStmt.get(dedupeHash);
+        if (existing) {
+          updateStmt.run(
+            nowIso,
+            raw.description,
+            raw.description,
+            legit.score,
+            JSON.stringify(legit.signals),
+            legit.isStale ? 1 : 0,
+            dedupeHash
+          );
+        } else {
+          insertStmt.run(
+            randomUUID(),
+            dedupeHash,
+            raw.source,
+            raw.sourceUrl,
+            raw.title.trim(),
+            (raw.company || 'Unknown').trim(),
+            companyNormalized,
+            (raw.locationRaw || '').trim(),
+            city,
+            country,
+            workMode,
+            parsedSalary.min,
+            parsedSalary.max,
+            parsedSalary.currency,
+            raw.description || '',
+            JSON.stringify(raw.tags || []),
+            raw.postedAt ?? null,
+            nowIso,
+            nowIso,
+            legit.score,
+            JSON.stringify(legit.signals),
+            legit.isStale ? 1 : 0
+          );
+          inserted += 1;
+        }
       }
+      db.exec('COMMIT');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // Preserve original error if SQLite already aborted the transaction
+      }
+      throw err;
     }
 
     return { found: rawJobs.length, inserted };
@@ -234,10 +247,16 @@ export function createRepositories(db: DatabaseSync) {
       params.push(...filters.sources);
     }
 
-    if (filters.postedWithinDays && filters.postedWithinDays > 0) {
-      const cutoff = new Date(Date.now() - filters.postedWithinDays * 24 * 60 * 60 * 1000).toISOString();
-      where.push('coalesce(j.posted_at, j.scraped_at) >= ?');
-      params.push(cutoff);
+    if (
+      typeof filters.postedWithinDays === 'number' &&
+      Number.isFinite(filters.postedWithinDays) &&
+      filters.postedWithinDays > 0
+    ) {
+      const cutoffMs = Date.now() - Math.min(filters.postedWithinDays, 3650) * 86_400_000;
+      if (Number.isFinite(cutoffMs)) {
+        where.push('coalesce(j.posted_at, j.scraped_at) >= ?');
+        params.push(new Date(cutoffMs).toISOString());
+      }
     }
 
     const whereClause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
@@ -303,6 +322,9 @@ export function createRepositories(db: DatabaseSync) {
 
   function blockCompany(displayName: string, reason = ''): BlockedCompany {
     const companyNormalized = normalizeCompanyName(displayName);
+    if (!companyNormalized) {
+      throw new Error('Company name cannot be empty after normalization');
+    }
     const createdAt = new Date().toISOString();
     db.prepare(
       `

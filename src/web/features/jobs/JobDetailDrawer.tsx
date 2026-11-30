@@ -1,7 +1,13 @@
 import { useState, useEffect } from 'react';
 import { ExternalLink, ShieldAlert, ShieldCheck, Ban, Bookmark } from 'lucide-react';
 import { SOURCE_META, type JobRecord, type SavedStatus } from '../../../shared/types.js';
-import { formatRelativeDate, formatSalary, getLegitBadgeStyle, WORK_MODE_LABELS } from '../../shared/format.js';
+import {
+  formatRelativeDate,
+  formatSalary,
+  getLegitBadgeStyle,
+  safeExternalUrl,
+  WORK_MODE_LABELS,
+} from '../../shared/format.js';
 
 interface JobDetailDrawerProps {
   job: JobRecord | null;
@@ -65,7 +71,7 @@ export function JobDetailDrawer({ job, onSaveStatus, onBlockCompany }: JobDetail
 
       <div className="flex flex-wrap items-center gap-2">
         <a
-          href={job.sourceUrl}
+          href={safeExternalUrl(job.sourceUrl)}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded text-sm font-medium"
