@@ -1,0 +1,160 @@
+export type SourceId =
+  | 'glints'
+  | 'jobstreet'
+  | 'kalibrr'
+  | 'dealls'
+  | 'remotive'
+  | 'remoteok'
+  | 'jobicy'
+  | 'wwr';
+
+export const ALL_SOURCES: readonly SourceId[] = [
+  'glints',
+  'jobstreet',
+  'kalibrr',
+  'dealls',
+  'remotive',
+  'remoteok',
+  'jobicy',
+  'wwr',
+] as const;
+
+export const SOURCE_META: Record<
+  SourceId,
+  { label: string; kind: 'browser' | 'api'; region: 'Indonesia' | 'Global Remote' }
+> = {
+  glints: { label: 'Glints', kind: 'browser', region: 'Indonesia' },
+  jobstreet: { label: 'JobStreet', kind: 'browser', region: 'Indonesia' },
+  kalibrr: { label: 'Kalibrr', kind: 'browser', region: 'Indonesia' },
+  dealls: { label: 'Dealls', kind: 'browser', region: 'Indonesia' },
+  remotive: { label: 'Remotive', kind: 'api', region: 'Global Remote' },
+  remoteok: { label: 'RemoteOK', kind: 'api', region: 'Global Remote' },
+  jobicy: { label: 'Jobicy', kind: 'api', region: 'Global Remote' },
+  wwr: { label: 'We Work Remotely', kind: 'api', region: 'Global Remote' },
+};
+
+export const DEFAULT_WATCHLIST: readonly string[] = [
+  'software engineer',
+  'data analyst',
+  'product manager',
+  'ui ux designer',
+  'admin finance',
+] as const;
+
+export type WorkMode =
+  | 'onsite'
+  | 'hybrid'
+  | 'remote_country'
+  | 'remote_worldwide'
+  | 'unknown';
+
+export type SavedStatus = 'saved' | 'applied' | 'interview' | 'rejected';
+
+export interface LegitSignal {
+  code: string;
+  label: string;
+  impact: number;
+  kind: 'positive' | 'warning' | 'red_flag';
+}
+
+export interface RawJob {
+  source: SourceId;
+  sourceUrl: string;
+  title: string;
+  company: string;
+  locationRaw: string;
+  workModeHint?: WorkMode;
+  salaryText?: string;
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  salaryCurrency?: string | null;
+  description: string;
+  tags: string[];
+  postedAt?: string | null;
+}
+
+export interface JobRecord {
+  id: string;
+  dedupeHash: string;
+  source: SourceId;
+  sourceUrl: string;
+  title: string;
+  company: string;
+  companyNormalized: string;
+  locationRaw: string;
+  city: string | null;
+  country: string | null;
+  workMode: WorkMode;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  salaryCurrency: string | null;
+  description: string;
+  tags: string[];
+  postedAt: string | null;
+  scrapedAt: string;
+  lastSeenAt: string;
+  legitScore: number;
+  legitSignals: LegitSignal[];
+  isStale: boolean;
+  savedStatus?: SavedStatus | null;
+  savedNotes?: string | null;
+  matchScore?: number;
+  matchedSkills?: string[];
+  missingSkills?: string[];
+}
+
+export interface BlockedCompany {
+  companyNormalized: string;
+  displayName: string;
+  reason: string;
+  createdAt: string;
+}
+
+export interface SourceRunSummary {
+  source: SourceId;
+  status: 'pending' | 'running' | 'ok' | 'blocked' | 'error';
+  found: number;
+  inserted: number;
+  message?: string;
+}
+
+export interface ScrapeRun {
+  id: string;
+  triggerType: 'update_db' | 'live_search';
+  query: string;
+  sources: SourceRunSummary[];
+  status: 'running' | 'completed' | 'cancelled' | 'failed';
+  jobsFound: number;
+  jobsNew: number;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export interface AppSettings {
+  browser: 'chrome' | 'firefox';
+  browserExecutablePath: string;
+  headless: boolean;
+  enabledSources: SourceId[];
+  watchlistKeywords: string[];
+}
+
+export interface ResumeAnalysis {
+  filename: string;
+  extractedSkills: string[];
+  suggestedRoles: string[];
+  rawText: string;
+}
+
+export interface JobSearchFilters {
+  q?: string;
+  workModes?: WorkMode[];
+  country?: string;
+  city?: string;
+  minLegitScore?: number;
+  hideFlagged?: boolean;
+  hideStale?: boolean;
+  sources?: SourceId[];
+  postedWithinDays?: number;
+  includeBlocked?: boolean;
+  limit?: number;
+}

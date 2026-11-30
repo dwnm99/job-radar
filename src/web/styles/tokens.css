@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #f6f7f9;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eef1f5;
+  --bg-hover: #e5eaf0;
+
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #6b7280;
+  --text-inverse: #ffffff;
+
+  --border-default: #d8dee6;
+  --border-strong: #9ca3af;
+
+  --accent-primary: #0f766e;
+  --accent-primary-hover: #115e59;
+  --accent-soft: #ccfbf1;
+  --accent-text: #115e59;
+
+  --legit-high-bg: #dcfce7;
+  --legit-high-text: #166534;
+  --legit-good-bg: #e0f2fe;
+  --legit-good-text: #075985;
+  --legit-caution-bg: #fef3c7;
+  --legit-caution-text: #92400e;
+  --legit-risk-bg: #fee2e2;
+  --legit-risk-text: #991b1b;
+
+  --match-bg: #ede9fe;
+  --match-text: #5b21b6;
+
+  --mode-onsite-bg: #f3f4f6;
+  --mode-onsite-text: #374151;
+  --mode-hybrid-bg: #e0e7ff;
+  --mode-hybrid-text: #3730a3;
+  --mode-remote-bg: #d1fae5;
+  --mode-remote-text: #065f46;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  margin: 0;
+}
