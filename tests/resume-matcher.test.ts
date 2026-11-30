@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { analyzeResumeText, rankJobsForResume } from '../src/server/services/resume-matcher.js';
+import type { JobRecord } from '../src/shared/types.js';
+
+function makeJob(overrides: Partial<JobRecord>): JobRecord {
+  return {
+    id: '1',
+    dedupeHash: 'hash',
+    source: 'glints',
+    sourceUrl: 'https://example.com',
+    title: 'Software Engineer',
+    company: 'Acme',
+    companyNormalized: 'acme',
+    locationRaw: 'Jakarta',
+    city: 'Jakarta',
+    country: 'Indonesia',
+    workMode: 'hybrid',
+    salaryMin: null,
+    salaryMax: null,
+    salaryCurrency: null,
+    description: '',
+    tags: [],
+    postedAt: null,
+    scrapedAt: new Date().toISOString(),
+    lastSeenAt: new Date().toISOString(),
+    legitScore: 85,
+    legitSignals: [],
+    isStale: false,
+    ...overrides,
+  };
+}
+
+describe('analyzeResumeText', () => {
+  it('extracts normalized skills and suggests relevant roles from a resume', () => {
+    const cv = `
+      Budi Santoso — Frontend Developer
+      Experience: 4 years building web apps with ReactJS, TypeScript, Tailwind CSS, Next.js, and Git.
+      Familiar with REST API and Figma.
+    `;
+    const result = analyzeResumeText(cv, 'budi-cv.pdf');
+    expect(result.extractedSkills).toContain('React');
+    expect(result.extractedSkills).toContain('TypeScript');
+    expect(result.extractedSkills).toContain('Tailwind CSS');
+    expect(result.suggestedRoles.some((r) => /frontend/i.test(r))).toBe(true);
+  });
+
+  it('extracts Indonesian finance/accounting skills and roles', () => {
+    const cv = `
+      Siti Rahma — Staff Akuntansi & Finance
+      Menguasai Microsoft Excel, Accurate, Pajak (Brevet A/B), Jurnal Umum, Laporan Keuangan, dan SAP.
+    `;
+    const result = analyzeResumeText(cv, 'siti-cv.docx');
+    expect(result.extractedSkills).toContain('Excel');
+    expect(result.extractedSkills).toContain('Accounting');
+    expect(result.extractedSkills).toContain('Taxation');
+    expect(result.suggestedRoles.some((r) => /account|finance/i.test(r))).toBe(true);
+  });
+});
+
+describe('rankJobsForResume', () => {
+  it('ranks closely matching jobs higher and reports matched vs missing skills', () => {
+    const resumeText = 'Frontend Developer skilled in React, TypeScript, Tailwind CSS, Git';
+    const analysis = analyzeResumeText(resumeText, 'cv.txt');
+
+    const frontendJob = makeJob({
+      id: 'fe',
+      title: 'Frontend Developer',
+      description: 'Looking for React, TypeScript, Tailwind CSS, and GraphQL experience.',
+      tags: ['React', 'TypeScript', 'GraphQL'],
+    });
+    const financeJob = makeJob({
+      id: 'fin',
+      title: 'Tax Accountant',
+      description: 'Handle Brevet A/B, Accurate, SAP, and financial statements.',
+      tags: ['Accounting', 'Taxation'],
+    });
+
+    const ranked = rankJobsForResume([financeJob, frontendJob], {
+      rawText: analysis.rawText,
+      skills: analysis.extractedSkills,
+      roles: analysis.suggestedRoles,
+    });
+
+    expect(ranked[0]?.id).toBe('fe');
+    expect(ranked[0]?.matchScore).toBeGreaterThan(ranked[1]?.matchScore ?? 0);
+    expect(ranked[0]?.matchedSkills).toContain('React');
+    expect(ranked[0]?.missingSkills).toContain('GraphQL');
+  });
+});
