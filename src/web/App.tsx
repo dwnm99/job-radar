@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { RefreshCw, Search, Settings, Radar } from 'lucide-react';
 import type {
   AppSettings,
@@ -58,13 +58,17 @@ export function App() {
           })
         : await api.listJobs(nextFilters);
       setJobs(list);
-      if (list.length > 0 && !list.some((j) => j.id === selectedId)) {
-        setSelectedId(list[0]!.id);
-      }
+      setSelectedId((prev) => {
+        if (list.length === 0) return null;
+        return list.some((j) => j.id === prev) ? prev : list[0]!.id;
+      });
     } catch (err) {
       setErrorBanner((err as Error).message);
     }
-  }, [filters, queryInput, resume, activeRoles, selectedId]);
+  }, [filters, queryInput, resume, activeRoles]);
+
+  const loadJobsRef = useRef(loadJobs);
+  loadJobsRef.current = loadJobs;
 
   const loadAuxiliary = useCallback(async () => {
     const [saved, blocked, cfg] = await Promise.all([
@@ -87,10 +91,10 @@ export function App() {
     return api.subscribeScrape((run) => {
       setScrapeRun(run);
       if (run.status === 'completed') {
-        void loadJobs();
+        void loadJobsRef.current();
       }
     });
-  }, [loadAuxiliary, loadJobs]);
+  }, [loadAuxiliary]);
 
   const handleUploadResume = async (file: File) => {
     setUploadingResume(true);
@@ -128,16 +132,27 @@ export function App() {
     }
   };
 
-  const handleSaveStatus = async (jobId: string, status: SavedStatus | null, notes: string) => {
-    if (!status) await api.unsaveJob(jobId);
-    else await api.saveJob(jobId, status, notes);
-    await Promise.all([loadJobs(), loadAuxiliary()]);
+  const runMutation = async (fn: () => Promise<void>) => {
+    setErrorBanner(null);
+    try {
+      await fn();
+    } catch (err) {
+      setErrorBanner((err as Error).message);
+    }
   };
 
-  const handleBlockCompany = async (displayName: string, reason: string) => {
-    await api.blockCompany(displayName, reason);
-    await Promise.all([loadJobs(), loadAuxiliary()]);
-  };
+  const handleSaveStatus = (jobId: string, status: SavedStatus | null, notes: string) =>
+    runMutation(async () => {
+      if (!status) await api.unsaveJob(jobId);
+      else await api.saveJob(jobId, status, notes);
+      await Promise.all([loadJobs(), loadAuxiliary()]);
+    });
+
+  const handleBlockCompany = (displayName: string, reason: string) =>
+    runMutation(async () => {
+      await api.blockCompany(displayName, reason);
+      await Promise.all([loadJobs(), loadAuxiliary()]);
+    });
 
   const selectedJob = jobs.find((j) => j.id === selectedId) ?? null;
 
@@ -296,14 +311,8 @@ export function App() {
       {tab === 'saved' && (
         <SavedView
           jobs={savedJobs}
-          onChangeStatus={async (id, status, notes) => {
-            await api.saveJob(id, status, notes);
-            await Promise.all([loadJobs(), loadAuxiliary()]);
-          }}
-          onRemove={async (id) => {
-            await api.unsaveJob(id);
-            await Promise.all([loadJobs(), loadAuxiliary()]);
-          }}
+          onChangeStatus={(id, status, notes) => handleSaveStatus(id, status, notes)}
+          onRemove={(id) => handleSaveStatus(id, null, '')}
         />
       )}
 
@@ -311,10 +320,12 @@ export function App() {
         <BlockedCompaniesView
           companies={blockedCompanies}
           onBlock={handleBlockCompany}
-          onUnblock={async (norm) => {
-            await api.unblockCompany(norm);
-            await Promise.all([loadJobs(), loadAuxiliary()]);
-          }}
+          onUnblock={(norm) =>
+            runMutation(async () => {
+              await api.unblockCompany(norm);
+              await Promise.all([loadJobs(), loadAuxiliary()]);
+            })
+          }
         />
       )}
 
@@ -323,10 +334,12 @@ export function App() {
         settings={settings}
         detectedBrowsers={detectedBrowsers}
         onClose={() => setSettingsOpen(false)}
-        onSave={async (patch) => {
-          const updated = await api.updateSettings(patch);
-          setSettings(updated);
-        }}
+        onSave={(patch) =>
+          runMutation(async () => {
+            const updated = await api.updateSettings(patch);
+            setSettings(updated);
+          })
+        }
       />
     </div>
   );
