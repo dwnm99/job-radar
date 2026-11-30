@@ -1,7 +1,12 @@
 import * as cheerio from 'cheerio';
 import type { RawJob } from '../../shared/types.js';
-import { detectChallengePage, fetchRenderedHtml } from './browser.js';
-import { stripHtml, type JobSourceAdapter } from './types.js';
+import { detectChallengePage, enrichJobsFromDetailPages, withBrowserContext } from './browser.js';
+import {
+  extractJsonLdJobPosting,
+  stripHtml,
+  type JobDetailEnrichment,
+  type JobSourceAdapter,
+} from './types.js';
 
 export function parseKalibrrHtml(html: string): RawJob[] {
   const $ = cheerio.load(html);
@@ -47,6 +52,19 @@ export function parseKalibrrHtml(html: string): RawJob[] {
   return jobs;
 }
 
+export function parseKalibrrDetailHtml(html: string): JobDetailEnrichment | null {
+  const fromLd = extractJsonLdJobPosting(html);
+  if (fromLd?.description) return fromLd;
+
+  const $ = cheerio.load(html);
+  const descEl = $('[itemprop="description"], [class*="job-description"]').first();
+  const description = descEl.length ? stripHtml(descEl.html() || '') : null;
+  if (description || fromLd) {
+    return { ...fromLd, description: description || fromLd?.description || null };
+  }
+  return null;
+}
+
 export const kalibrrAdapter: JobSourceAdapter = {
   id: 'kalibrr',
   kind: 'browser',
@@ -55,17 +73,27 @@ export const kalibrrAdapter: JobSourceAdapter = {
       const url = new URL('https://www.kalibrr.com/id-ID/home/co/Indonesia');
       if (query.query.trim()) url.searchParams.set('text', query.query.trim());
 
-      const { html, title } = await fetchRenderedHtml(
-        url.toString(),
-        ctx.settings,
-        ctx.signal,
-        'a[href*="/jobs/"]'
-      );
-      const challenge = detectChallengePage(html, title);
-      if (challenge) return { source: 'kalibrr', status: 'blocked', jobs: [], message: challenge };
+      return await withBrowserContext(ctx.settings, ctx.signal, async (context) => {
+        const searchPage = await context.newPage();
+        let html: string;
+        let title: string;
+        try {
+          await searchPage.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: 35_000 });
+          await searchPage.waitForSelector('a[href*="/jobs/"]', { timeout: 10_000 }).catch(() => {});
+          title = await searchPage.title();
+          html = await searchPage.content();
+        } finally {
+          await searchPage.close().catch(() => {});
+        }
 
-      const jobs = parseKalibrrHtml(html).slice(0, query.maxResults ?? 30);
-      return { source: 'kalibrr', status: 'ok', jobs };
+        const challenge = detectChallengePage(html, title);
+        if (challenge) return { source: 'kalibrr', status: 'blocked', jobs: [], message: challenge };
+
+        const jobs = parseKalibrrHtml(html).slice(0, query.maxResults ?? 20);
+        await enrichJobsFromDetailPages(context, jobs, ctx.signal, parseKalibrrDetailHtml);
+
+        return { source: 'kalibrr', status: 'ok', jobs };
+      });
     } catch (err) {
       return { source: 'kalibrr', status: 'error', jobs: [], message: (err as Error).message };
     }

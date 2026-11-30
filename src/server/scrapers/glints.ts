@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import type { RawJob, WorkMode } from '../../shared/types.js';
-import { detectChallengePage, withBrowserContext } from './browser.js';
+import { detectChallengePage, enrichJobsFromDetailPages, withBrowserContext } from './browser.js';
 import {
   extractJsonLdJobDescription,
   stripHtml,
@@ -229,33 +229,10 @@ export const glintsAdapter: JobSourceAdapter = {
         if (challenge) return { source: 'glints', status: 'blocked', jobs: [], message: challenge };
 
         const jobs = parseGlintsHtml(html).slice(0, query.maxResults ?? 20);
-
-        // Enrich full descriptions from each job's detail page (JSON-LD JobPosting) using 3 concurrent tabs
-        // ponytail: enrich up to 15 jobs per Glints search to keep live scrape latency fast on personal PCs
-        const toEnrich = jobs.slice(0, 15);
-        const queue = [...toEnrich];
-        const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
-          while (queue.length > 0 && !ctx.signal.aborted) {
-            const job = queue.shift();
-            if (!job) break;
-            const detailPage = await context.newPage();
-            try {
-              await detailPage.goto(job.sourceUrl, { waitUntil: 'domcontentloaded', timeout: 12_000 });
-              const detailHtml = await detailPage.content();
-              const detailTitle = await detailPage.title();
-              if (detectChallengePage(detailHtml, detailTitle)) continue;
-              const fullDesc = parseGlintsDetailHtml(detailHtml);
-              if (fullDesc) {
-                job.description = fullDesc;
-              }
-            } catch {
-              // Keep structured summary fallback on individual detail timeout/error
-            } finally {
-              await detailPage.close().catch(() => {});
-            }
-          }
+        await enrichJobsFromDetailPages(context, jobs, ctx.signal, (detailHtml) => {
+          const description = parseGlintsDetailHtml(detailHtml);
+          return description ? { description } : null;
         });
-        await Promise.all(workers);
 
         return { source: 'glints', status: 'ok', jobs };
       });

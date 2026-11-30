@@ -3,7 +3,7 @@ import { detectChallengePage } from '../src/server/scrapers/browser.js';
 import { parseGlintsDetailHtml, parseGlintsHtml } from '../src/server/scrapers/glints.js';
 import { parseJobStreetHtml } from '../src/server/scrapers/jobstreet.js';
 import { parseKalibrrHtml } from '../src/server/scrapers/kalibrr.js';
-import { parseDeallsHtml } from '../src/server/scrapers/dealls.js';
+import { parseDeallsDetailHtml, parseDeallsHtml } from '../src/server/scrapers/dealls.js';
 
 describe('detectChallengePage', () => {
   it('flags Cloudflare and CAPTCHA challenge pages without attempting bypass', () => {
@@ -139,5 +139,50 @@ describe('Indonesian board HTML/JSON-LD parsers', () => {
     const desc = parseGlintsDetailHtml(detailHtml);
     expect(desc).toContain('What You\'ll Do:');
     expect(desc).toContain('- Run Instagram & TikTok campaigns');
+  });
+
+  it('skips employment-type badges in Dealls cards and extracts full detail sections', () => {
+    const cardHtml = `
+      <a href="/loker/saved">Saved</a>
+      <a href="/loker/ai-quality-and-knowledge-analyst~dealls-yc-w22">
+        <h3>AI Quality &amp; Knowledge Analyst</h3>
+        <span>Kontrak</span>
+        <div>Dealls (YC W22)</div>
+        <span>On-site • Jakarta Selatan</span>
+        <span>Rp6.000.000 – 8.000.000</span>
+      </a>
+    `;
+    const jobs = parseDeallsHtml(cardHtml);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.company).toBe('Dealls (YC W22)');
+    expect(jobs[0]?.company).not.toBe('Kontrak');
+
+    const nextPayload = {
+      props: {
+        pageProps: {
+          dehydratedState: {
+            queries: [
+              {
+                state: {
+                  data: {
+                    company: { name: 'Dealls (YC W22)' },
+                    publishedAt: '2026-11-20T00:00:00Z',
+                    responsibilities: '<p>Review AI responses.</p>',
+                    requirements: '<ul><li>Strong analytical writing</li></ul>',
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
+    const detailHtml = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(nextPayload)}</script>`;
+    const detail = parseDeallsDetailHtml(detailHtml);
+    expect(detail?.company).toBe('Dealls (YC W22)');
+    expect(detail?.description).toContain('## Responsibilities');
+    expect(detail?.description).toContain('Review AI responses.');
+    expect(detail?.description).toContain('## Requirements');
+    expect(detail?.description).toContain('- Strong analytical writing');
   });
 });

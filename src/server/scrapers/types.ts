@@ -70,7 +70,13 @@ export function stripHtml(html: string): string {
     .trim();
 }
 
-export function extractJsonLdJobDescription(html: string): string | null {
+export interface JobDetailEnrichment {
+  description?: string | null;
+  company?: string | null;
+  postedAt?: string | null;
+}
+
+export function extractJsonLdJobPosting(html: string): JobDetailEnrichment | null {
   const $ = cheerio.load(html);
   const scripts = $('script[type="application/ld+json"]')
     .map((_, el) => $(el).text())
@@ -100,15 +106,33 @@ export function extractJsonLdJobDescription(html: string): string | null {
     try {
       const parsed: unknown = JSON.parse(raw);
       const posting = findJobPosting(parsed);
-      if (posting && typeof posting.description === 'string' && posting.description.trim()) {
-        const cleaned = stripHtml(posting.description);
-        if (cleaned) return cleaned;
+      if (!posting) continue;
+
+      const description =
+        typeof posting.description === 'string' && posting.description.trim()
+          ? stripHtml(posting.description) || null
+          : null;
+      const org = posting.hiringOrganization as Record<string, unknown> | undefined;
+      const company =
+        org && typeof org.name === 'string' && org.name.trim()
+          ? decodeHtmlEntities(org.name).trim()
+          : null;
+      const postedAt = toIsoOrNull(
+        typeof posting.datePosted === 'string' ? posting.datePosted : null
+      );
+
+      if (description || company || postedAt) {
+        return { description, company, postedAt };
       }
     } catch {
       // Ignore malformed JSON-LD script blocks
     }
   }
   return null;
+}
+
+export function extractJsonLdJobDescription(html: string): string | null {
+  return extractJsonLdJobPosting(html)?.description ?? null;
 }
 
 export function toIsoOrNull(raw?: string | null): string | null {

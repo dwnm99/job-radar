@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { chromium, firefox, type Browser, type BrowserContext } from 'playwright-core';
-import type { AppSettings } from '../../shared/types.js';
+import type { AppSettings, RawJob } from '../../shared/types.js';
+import type { JobDetailEnrichment } from './types.js';
 
 const CHROME_CANDIDATES = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -116,4 +117,39 @@ export async function fetchRenderedHtml(
       await page.close().catch(() => {});
     }
   });
+}
+
+export async function enrichJobsFromDetailPages(
+  context: BrowserContext,
+  jobs: RawJob[],
+  signal: AbortSignal,
+  parseDetail: (html: string) => JobDetailEnrichment | null,
+  maxToEnrich = 15
+): Promise<void> {
+  // ponytail: enrich up to 15 detail pages per source with 3 concurrent tabs to keep local scrape latency fast
+  const queue = jobs.slice(0, maxToEnrich);
+  const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+    while (queue.length > 0 && !signal.aborted) {
+      const job = queue.shift();
+      if (!job) break;
+      const detailPage = await context.newPage();
+      try {
+        await detailPage.goto(job.sourceUrl, { waitUntil: 'domcontentloaded', timeout: 14_000 });
+        const detailHtml = await detailPage.content();
+        const detailTitle = await detailPage.title();
+        if (detectChallengePage(detailHtml, detailTitle)) continue;
+
+        const detail = parseDetail(detailHtml);
+        if (!detail) continue;
+        if (detail.description) job.description = detail.description;
+        if (detail.company) job.company = detail.company;
+        if (detail.postedAt && !job.postedAt) job.postedAt = detail.postedAt;
+      } catch {
+        // Keep card summary fallback when an individual detail page times out or errors
+      } finally {
+        await detailPage.close().catch(() => {});
+      }
+    }
+  });
+  await Promise.all(workers);
 }

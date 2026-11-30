@@ -1,7 +1,12 @@
 import * as cheerio from 'cheerio';
 import type { RawJob } from '../../shared/types.js';
-import { detectChallengePage, fetchRenderedHtml } from './browser.js';
-import { stripHtml, type JobSourceAdapter } from './types.js';
+import { detectChallengePage, enrichJobsFromDetailPages, withBrowserContext } from './browser.js';
+import {
+  extractJsonLdJobPosting,
+  stripHtml,
+  type JobDetailEnrichment,
+  type JobSourceAdapter,
+} from './types.js';
 
 export function parseJobStreetHtml(html: string): RawJob[] {
   const $ = cheerio.load(html);
@@ -41,6 +46,19 @@ export function parseJobStreetHtml(html: string): RawJob[] {
   return jobs;
 }
 
+export function parseJobStreetDetailHtml(html: string): JobDetailEnrichment | null {
+  const fromLd = extractJsonLdJobPosting(html);
+  if (fromLd?.description) return fromLd;
+
+  const $ = cheerio.load(html);
+  const descEl = $('[data-automation="jobAdDetails"], [data-testid="job-details"]').first();
+  const description = descEl.length ? stripHtml(descEl.html() || '') : null;
+  if (description || fromLd) {
+    return { ...fromLd, description: description || fromLd?.description || null };
+  }
+  return null;
+}
+
 export const jobstreetAdapter: JobSourceAdapter = {
   id: 'jobstreet',
   kind: 'browser',
@@ -54,17 +72,28 @@ export const jobstreetAdapter: JobSourceAdapter = {
       const url = slug
         ? `https://id.jobstreet.com/id/${encodeURIComponent(slug)}-jobs`
         : 'https://id.jobstreet.com/id/jobs';
-      const { html, title } = await fetchRenderedHtml(
-        url,
-        ctx.settings,
-        ctx.signal,
-        'article[data-automation="normalJob"]'
-      );
-      const challenge = detectChallengePage(html, title);
-      if (challenge) return { source: 'jobstreet', status: 'blocked', jobs: [], message: challenge };
 
-      const jobs = parseJobStreetHtml(html).slice(0, query.maxResults ?? 30);
-      return { source: 'jobstreet', status: 'ok', jobs };
+      return await withBrowserContext(ctx.settings, ctx.signal, async (context) => {
+        const searchPage = await context.newPage();
+        let html: string;
+        let title: string;
+        try {
+          await searchPage.goto(url, { waitUntil: 'domcontentloaded', timeout: 35_000 });
+          await searchPage.waitForSelector('article[data-automation="normalJob"]', { timeout: 10_000 }).catch(() => {});
+          title = await searchPage.title();
+          html = await searchPage.content();
+        } finally {
+          await searchPage.close().catch(() => {});
+        }
+
+        const challenge = detectChallengePage(html, title);
+        if (challenge) return { source: 'jobstreet', status: 'blocked', jobs: [], message: challenge };
+
+        const jobs = parseJobStreetHtml(html).slice(0, query.maxResults ?? 20);
+        await enrichJobsFromDetailPages(context, jobs, ctx.signal, parseJobStreetDetailHtml);
+
+        return { source: 'jobstreet', status: 'ok', jobs };
+      });
     } catch (err) {
       return { source: 'jobstreet', status: 'error', jobs: [], message: (err as Error).message };
     }
