@@ -75,7 +75,40 @@ export function createDatabase(dbPath: string): DatabaseSync {
       key TEXT PRIMARY KEY,
       value_json TEXT NOT NULL
     );
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS jobs_fts USING fts5(
+      title,
+      tags_json,
+      company,
+      description,
+      content='jobs',
+      content_rowid='rowid',
+      tokenize='porter unicode61'
+    );
+
+    CREATE TRIGGER IF NOT EXISTS jobs_fts_ai AFTER INSERT ON jobs BEGIN
+      INSERT INTO jobs_fts(rowid, title, tags_json, company, description)
+      VALUES (new.rowid, new.title, new.tags_json, new.company, new.description);
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS jobs_fts_ad AFTER DELETE ON jobs BEGIN
+      INSERT INTO jobs_fts(jobs_fts, rowid, title, tags_json, company, description)
+      VALUES ('delete', old.rowid, old.title, old.tags_json, old.company, old.description);
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS jobs_fts_au AFTER UPDATE ON jobs BEGIN
+      INSERT INTO jobs_fts(jobs_fts, rowid, title, tags_json, company, description)
+      VALUES ('delete', old.rowid, old.title, old.tags_json, old.company, old.description);
+      INSERT INTO jobs_fts(rowid, title, tags_json, company, description)
+      VALUES (new.rowid, new.title, new.tags_json, new.company, new.description);
+    END;
   `);
+
+  const jobsCount = (db.prepare('SELECT count(*) AS c FROM jobs').get() as { c: number }).c;
+  const ftsCount = (db.prepare('SELECT count(*) AS c FROM jobs_fts_docsize').get() as { c: number }).c;
+  if (jobsCount !== ftsCount) {
+    db.exec("INSERT INTO jobs_fts(jobs_fts) VALUES('rebuild');");
+  }
 
   const defaultSettings: AppSettings = {
     browser: 'chrome',

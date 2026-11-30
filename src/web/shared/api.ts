@@ -28,6 +28,8 @@ export const api = {
   async listJobs(filters: JobSearchFilters): Promise<JobRecord[]> {
     const params = new URLSearchParams();
     if (filters.q) params.set('q', filters.q);
+    if (filters.titleOnly) params.set('titleOnly', 'true');
+    if (filters.sort) params.set('sort', filters.sort);
     if (filters.workModes?.length) params.set('workModes', filters.workModes.join(','));
     if (filters.country) params.set('country', filters.country);
     if (filters.city) params.set('city', filters.city);

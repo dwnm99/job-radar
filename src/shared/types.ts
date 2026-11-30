@@ -145,8 +145,12 @@ export interface ResumeAnalysis {
   rawText: string;
 }
 
+export type JobSort = 'relevance' | 'legit' | 'newest';
+
 export interface JobSearchFilters {
   q?: string;
+  titleOnly?: boolean;
+  sort?: JobSort;
   workModes?: WorkMode[];
   country?: string;
   city?: string;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stripHtml } from '../src/server/scrapers/types.js';
+import { matchesQueryText, stripHtml } from '../src/server/scrapers/types.js';
 import { parseRemotivePayload } from '../src/server/scrapers/remotive.js';
 import { parseRemoteOkPayload } from '../src/server/scrapers/remoteok.js';
 import { parseJobicyPayload } from '../src/server/scrapers/jobicy.js';
@@ -120,5 +120,14 @@ describe('Global remote adapters parsers', () => {
     expect(text).toContain('- Build APIs');
     expect(text).toContain('- Review PRs');
     expect(text).not.toMatch(/^-\s*$/m);
+  });
+
+  it('enforces word boundaries in matchesQueryText so short tokens do not false-match', () => {
+    expect(matchesQueryText('We build systems through three phases', 'ui')).toBe(false);
+    expect(matchesQueryText('We build systems through three phases', 'hr')).toBe(false);
+    expect(matchesQueryText('Senior JavaScript Developer', 'java')).toBe(false);
+    expect(matchesQueryText('Senior UI/UX Designer', 'ui')).toBe(true);
+    expect(matchesQueryText('HR Generalist & Recruiter', 'hr')).toBe(true);
+    expect(matchesQueryText('Senior Java Backend Engineer', 'java')).toBe(true);
   });
 });

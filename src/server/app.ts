@@ -7,6 +7,7 @@ import {
   ALL_SOURCES,
   type AppSettings,
   type JobSearchFilters,
+  type JobSort,
   type SavedStatus,
   type SourceId,
   type WorkMode,
@@ -23,6 +24,7 @@ const MAX_POSTED_WITHIN_DAYS = 3650;
 const VALID_SOURCES = new Set<string>(ALL_SOURCES);
 const VALID_WORK_MODES = new Set<string>(['onsite', 'hybrid', 'remote_country', 'remote_worldwide', 'unknown']);
 const VALID_SAVED_STATUSES = new Set<string>(['saved', 'applied', 'interview', 'rejected']);
+const VALID_SORTS = new Set<string>(['relevance', 'legit', 'newest']);
 
 function parseCsv<T extends string>(val: string | undefined): T[] | undefined {
   if (!val) return undefined;
@@ -114,6 +116,16 @@ function validateFiltersObject(
     if (typeof raw.q !== 'string') return { ok: false, error: 'filters.q must be a string' };
     filters.q = raw.q;
   }
+  if (raw.titleOnly !== undefined) {
+    if (typeof raw.titleOnly !== 'boolean') return { ok: false, error: 'filters.titleOnly must be a boolean' };
+    filters.titleOnly = raw.titleOnly;
+  }
+  if (raw.sort !== undefined) {
+    if (typeof raw.sort !== 'string' || !VALID_SORTS.has(raw.sort)) {
+      return { ok: false, error: 'filters.sort must be relevance, legit, or newest' };
+    }
+    filters.sort = raw.sort as JobSort;
+  }
   if (raw.country !== undefined) {
     if (typeof raw.country !== 'string') return { ok: false, error: 'filters.country must be a string' };
     filters.country = raw.country;
@@ -188,8 +200,15 @@ export function createApp(deps: { repos: Repositories; coordinator: ScrapeCoordi
       );
     }
 
+    const rawSort = c.req.query('sort');
+    if (rawSort && !VALID_SORTS.has(rawSort)) {
+      return c.json({ error: 'sort must be relevance, legit, or newest' }, 400);
+    }
+
     const filters: JobSearchFilters = {
       q: c.req.query('q'),
+      titleOnly: c.req.query('titleOnly') === 'true',
+      sort: (rawSort as JobSort | undefined) || undefined,
       workModes: parseCsv<WorkMode>(c.req.query('workModes')),
       country: c.req.query('country') || undefined,
       city: c.req.query('city') || undefined,

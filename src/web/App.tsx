@@ -5,6 +5,7 @@ import type {
   BlockedCompany,
   JobRecord,
   JobSearchFilters,
+  JobSort,
   ResumeAnalysis,
   SavedStatus,
   ScrapeRun,
@@ -176,19 +177,33 @@ export function App() {
           <span>Job Radar</span>
         </div>
 
-        <div className="flex-1 min-w-60 max-w-md relative">
-          <Search size={16} className="absolute left-3 top-2.5" style={{ color: 'var(--text-muted)' }} />
-          <input
-            type="text"
-            placeholder="Search role, skill, or company..."
-            value={queryInput}
-            onChange={(e) => setQueryInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void loadJobs();
-            }}
-            className="w-full rounded border pl-9 pr-3 py-2 text-sm"
-            style={{ borderColor: 'var(--border-default)' }}
-          />
+        <div className="flex-1 min-w-60 max-w-md flex items-center gap-2">
+          <div className="flex-1 relative">
+            <Search size={16} className="absolute left-3 top-2.5" style={{ color: 'var(--text-muted)' }} />
+            <input
+              type="text"
+              placeholder="Search role, skill, or company..."
+              value={queryInput}
+              onChange={(e) => setQueryInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void loadJobs();
+              }}
+              className="w-full rounded border pl-9 pr-3 py-2 text-sm"
+              style={{ borderColor: 'var(--border-default)' }}
+            />
+          </div>
+          <label
+            className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap cursor-pointer select-none px-2 py-2 rounded border"
+            style={{ borderColor: 'var(--border-default)', color: 'var(--text-secondary)' }}
+            title="Match keywords in job titles only"
+          >
+            <input
+              type="checkbox"
+              checked={filters.titleOnly ?? false}
+              onChange={(e) => setFilters((prev) => ({ ...prev, titleOnly: e.target.checked || undefined }))}
+            />
+            <span>Title only</span>
+          </label>
         </div>
 
         {!resume && (
@@ -289,24 +304,49 @@ export function App() {
           <FilterRail filters={filters} onChange={setFilters} onReset={() => setFilters(DEFAULT_FILTERS)} />
 
           <section
-            className="w-96 shrink-0 border-r overflow-y-auto"
+            className="w-96 shrink-0 border-r flex flex-col overflow-hidden"
             style={{ borderColor: 'var(--border-default)', backgroundColor: 'var(--bg-surface)' }}
           >
-            {jobs.length === 0 ? (
-              <div className="p-6 text-sm space-y-2" style={{ color: 'var(--text-muted)' }}>
-                <p>No matching vacancies in the local database yet.</p>
-                <p>Click <strong>Scrape Live</strong> or <strong>Update DB</strong> above to pull fresh listings.</p>
-              </div>
-            ) : (
-              jobs.map((job) => (
-                <JobCard
-                  key={job.id}
-                  job={job}
-                  selected={job.id === selectedId}
-                  onSelect={() => setSelectedId(job.id)}
-                />
-              ))
-            )}
+            <div
+              className="px-4 py-2 border-b flex items-center justify-between text-xs shrink-0"
+              style={{ borderColor: 'var(--border-default)', backgroundColor: 'var(--bg-canvas)' }}
+            >
+              <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
+                {jobs.length} {jobs.length === 1 ? 'vacancy' : 'vacancies'}
+              </span>
+              {!resume && (
+                <label className="inline-flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
+                  <span>Sort:</span>
+                  <select
+                    value={filters.sort ?? (queryInput.trim() ? 'relevance' : 'legit')}
+                    onChange={(e) => setFilters((prev) => ({ ...prev, sort: e.target.value as JobSort }))}
+                    className="rounded border px-1.5 py-0.5 text-xs"
+                    style={{ borderColor: 'var(--border-default)', backgroundColor: 'var(--bg-surface)' }}
+                  >
+                    <option value="relevance">Best Match</option>
+                    <option value="legit">Highest Legit</option>
+                    <option value="newest">Newest</option>
+                  </select>
+                </label>
+              )}
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              {jobs.length === 0 ? (
+                <div className="p-6 text-sm space-y-2" style={{ color: 'var(--text-muted)' }}>
+                  <p>No matching vacancies in the local database yet.</p>
+                  <p>Click <strong>Scrape Live</strong> or <strong>Update DB</strong> above to pull fresh listings.</p>
+                </div>
+              ) : (
+                jobs.map((job) => (
+                  <JobCard
+                    key={job.id}
+                    job={job}
+                    selected={job.id === selectedId}
+                    onSelect={() => setSelectedId(job.id)}
+                  />
+                ))
+              )}
+            </div>
           </section>
 
           <JobDetailDrawer

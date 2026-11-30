@@ -79,6 +79,25 @@ function rowToJob(row: JobRow): JobRecord {
   };
 }
 
+function extractQueryTokens(rawQuery: string): string[] {
+  return rawQuery
+    .trim()
+    .toLowerCase()
+    .split(/[\s/,;|]+/)
+    .map((t) => t.replace(/^[^a-z0-9]+|[^a-z0-9+#.]+$/g, ''))
+    .filter((t) => /[a-z0-9]/.test(t));
+}
+
+function buildFtsQuery(tokens: string[], titleOnly: boolean): string | null {
+  if (tokens.length === 0) return null;
+  const escaped = tokens.map((t) => `"${t.replace(/"/g, '""')}"`);
+  return titleOnly ? escaped.map((t) => `title:${t}`).join(' ') : escaped.join(' ');
+}
+
+function escapeLike(term: string): string {
+  return term.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 export function createRepositories(db: DatabaseSync) {
   function upsertJobs(rawJobs: RawJob[]): { found: number; inserted: number } {
     if (rawJobs.length === 0) return { found: 0, inserted: 0 };
@@ -221,18 +240,25 @@ export function createRepositories(db: DatabaseSync) {
   function queryJobs(filters: JobSearchFilters = {}): JobRecord[] {
     const where: string[] = [];
     const params: SQLInputValue[] = [];
+    const orderParams: SQLInputValue[] = [];
 
     if (!filters.includeBlocked) {
       where.push('NOT EXISTS (SELECT 1 FROM blocked_companies bc WHERE bc.company_normalized = j.company_normalized)');
     }
 
-    if (filters.q?.trim()) {
-      const tokens = filters.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      for (const token of tokens) {
-        const like = `%${token}%`;
-        where.push('(lower(j.title) LIKE ? OR lower(j.company) LIKE ? OR lower(j.description) LIKE ? OR lower(j.tags_json) LIKE ?)');
-        params.push(like, like, like, like);
-      }
+    const rawQ = filters.q?.trim() || '';
+    const tokens = rawQ ? extractQueryTokens(rawQ) : [];
+    const ftsQuery = buildFtsQuery(tokens, Boolean(filters.titleOnly));
+    let joinFts = '';
+
+    if (rawQ && !ftsQuery) {
+      return [];
+    }
+
+    if (ftsQuery) {
+      joinFts = 'JOIN jobs_fts ON jobs_fts.rowid = j.rowid';
+      where.push('jobs_fts MATCH ?');
+      params.push(ftsQuery);
     }
 
     if (filters.workModes && filters.workModes.length > 0) {
@@ -287,19 +313,46 @@ export function createRepositories(db: DatabaseSync) {
 
     const whereClause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     const limit = Math.min(filters.limit ?? 300, 1000);
+    const sortMode = filters.sort ?? (ftsQuery ? 'relevance' : 'legit');
+
+    let orderClause = 'j.legit_score DESC, coalesce(j.posted_at, j.scraped_at) DESC';
+    if (sortMode === 'newest') {
+      orderClause = 'coalesce(j.posted_at, j.scraped_at) DESC, j.legit_score DESC';
+    } else if (sortMode === 'relevance' && ftsQuery) {
+      const phraseLike = `%${escapeLike(rawQ.toLowerCase())}%`;
+      const allTitleTokensCond = tokens.map(() => "lower(j.title) LIKE ? ESCAPE '\\'").join(' AND ');
+      const anyTitleTokenCond = tokens.map(() => "lower(j.title) LIKE ? ESCAPE '\\'").join(' OR ');
+
+      orderParams.push(phraseLike);
+      for (const tok of tokens) orderParams.push(`%${escapeLike(tok)}%`);
+      for (const tok of tokens) orderParams.push(`%${escapeLike(tok)}%`);
+
+      orderClause = `
+        CASE
+          WHEN lower(j.title) LIKE ? ESCAPE '\\' THEN 0
+          WHEN (${allTitleTokensCond}) THEN 1
+          WHEN (${anyTitleTokenCond}) THEN 2
+          ELSE 3
+        END ASC,
+        bm25(jobs_fts, 10.0, 4.0, 3.0, 1.0) ASC,
+        j.legit_score DESC,
+        coalesce(j.posted_at, j.scraped_at) DESC
+      `;
+    }
 
     const rows = db
       .prepare(
         `
         SELECT j.*, s.status AS saved_status, s.notes AS saved_notes
         FROM jobs j
+        ${joinFts}
         LEFT JOIN saved_jobs s ON s.job_id = j.id
         ${whereClause}
-        ORDER BY j.legit_score DESC, coalesce(j.posted_at, j.scraped_at) DESC
+        ORDER BY ${orderClause}
         LIMIT ?
       `
       )
-      .all(...params, limit) as unknown as JobRow[];
+      .all(...params, ...orderParams, limit) as unknown as JobRow[];
 
     return rows.map(rowToJob);
   }

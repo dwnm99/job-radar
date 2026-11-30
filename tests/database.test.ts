@@ -138,4 +138,65 @@ describe('SQLite repositories', () => {
 
     db.close();
   });
+
+  it('ranks FTS5 title matches ahead of description-only mentions, enforces word boundaries, and supports titleOnly', () => {
+    const db = createDatabase(':memory:');
+    const repos = createRepositories(db);
+    const now = new Date().toISOString();
+    const older = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
+
+    repos.upsertJobs([
+      {
+        source: 'remotive',
+        sourceUrl: 'https://remotive.com/jobs/pm',
+        title: 'Senior Product Manager',
+        company: 'HighScore Corp',
+        locationRaw: 'Worldwide',
+        salaryMin: 120_000,
+        salaryMax: 150_000,
+        salaryCurrency: 'USD',
+        description: 'Lead roadmap and collaborate with data analysts across teams. '.repeat(8),
+        tags: ['Product'],
+        postedAt: now,
+      },
+      {
+        source: 'remotive',
+        sourceUrl: 'https://remotive.com/jobs/da',
+        title: 'Data Analyst',
+        company: 'Metric Co',
+        locationRaw: 'Worldwide',
+        description: 'Build SQL reports and business intelligence dashboards.',
+        tags: ['SQL'],
+        postedAt: older,
+      },
+      {
+        source: 'remotive',
+        sourceUrl: 'https://remotive.com/jobs/build',
+        title: 'Backend Builder',
+        company: 'Infra Corp',
+        locationRaw: 'Worldwide',
+        description: 'We build systems through three phases.',
+        tags: ['Go'],
+        postedAt: now,
+      },
+    ]);
+
+    // Searching "analyst" puts Data Analyst (title match) BEFORE Senior Product Manager (higher legit, description-only mention)
+    const ranked = repos.queryJobs({ q: 'analyst' });
+    expect(ranked.map((j) => j.title)).toEqual(['Data Analyst', 'Senior Product Manager']);
+
+    // titleOnly excludes description-only mentions completely
+    const titleOnly = repos.queryJobs({ q: 'analyst', titleOnly: true });
+    expect(titleOnly.map((j) => j.title)).toEqual(['Data Analyst']);
+
+    // Word-boundary FTS5 prevents "ui" matching "build" and "hr" matching "through/three"
+    expect(repos.queryJobs({ q: 'ui' })).toHaveLength(0);
+    expect(repos.queryJobs({ q: 'hr' })).toHaveLength(0);
+
+    // Sort by newest puts more recent postings first
+    const newest = repos.queryJobs({ sort: 'newest' });
+    expect(newest[newest.length - 1]?.title).toBe('Data Analyst');
+
+    db.close();
+  });
 });

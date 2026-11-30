@@ -123,5 +123,12 @@ export function matchesQueryText(text: string, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   const hay = text.toLowerCase();
-  return q.split(/\s+/).every((tok) => hay.includes(tok));
+  const tokens = q.split(/[\s/,;|]+/).filter((t) => /[a-z0-9]/.test(t));
+  if (tokens.length === 0) return true;
+  return tokens.every((tok) => {
+    const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const prefix = /^[a-z0-9]/.test(tok) ? '\\b' : '(?:^|\\s)';
+    const suffix = /[a-z0-9]$/.test(tok) ? '\\b' : '(?:$|\\s|[.,;)])';
+    return new RegExp(`${prefix}${escaped}${suffix}`, 'i').test(hay);
+  });
 }
