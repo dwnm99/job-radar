@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import type { RawJob } from '../../shared/types.js';
 import { detectChallengePage, fetchRenderedHtml } from './browser.js';
-import type { JobSourceAdapter } from './types.js';
+import { stripHtml, type JobSourceAdapter } from './types.js';
 
 export function parseKalibrrHtml(html: string): RawJob[] {
   const $ = cheerio.load(html);
@@ -21,7 +21,7 @@ export function parseKalibrrHtml(html: string): RawJob[] {
     const company =
       $(el).find('[itemprop="hiringOrganization"], a[href*="/c/"]').first().text().trim() || 'Unknown';
     const locationRaw = $(el).find('[itemprop="jobLocation"]').first().text().trim() || 'Indonesia';
-    const desc = $(el).text().replace(/\s+/g, ' ').trim();
+    const desc = stripHtml($(el).html() || '');
 
     jobs.push({
       source: 'kalibrr',

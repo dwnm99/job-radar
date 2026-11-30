@@ -26,7 +26,7 @@ export interface JobSourceAdapter {
 
 export function stripHtml(html: string): string {
   return html
-    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(script|style|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<h[1-6]\b[^>]*>/gi, '\n\n## ')
     .replace(/<\/h[1-6]>/gi, '\n\n')
@@ -48,8 +48,9 @@ export function stripHtml(html: string): string {
     .split('\n')
     .map((line) => line.replace(/[ \t]+/g, ' ').trim())
     .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/^##\s*$/gm, '')
+    .replace(/^-\s*\n+(?=\S)/gm, '- ')
+    .replace(/^##\s*\n+(?=\S)/gm, '## ')
+    .replace(/^(?:##|-)\s*$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }

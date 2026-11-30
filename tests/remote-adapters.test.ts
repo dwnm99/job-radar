@@ -110,12 +110,14 @@ describe('Global remote adapters parsers', () => {
     expect(wwr[0]?.postedAt).toBeNull();
   });
 
-  it('preserves headings, paragraphs, and bullet lists in stripHtml', () => {
-    const html = '<h3>Responsibilities</h3><p>Lead the team.</p><ul><li>Build APIs</li><li>Review PRs</li></ul>';
+  it('preserves headings, paragraphs, and bullet lists in stripHtml (including nested li > p)', () => {
+    const html =
+      '<h3>Responsibilities</h3><p>Lead the team.</p><ul><li><p>Build APIs</p></li><li><div>Review PRs</div></li></ul>';
     const text = stripHtml(html);
     expect(text).toContain('## Responsibilities');
     expect(text).toContain('Lead the team.');
     expect(text).toContain('- Build APIs');
     expect(text).toContain('- Review PRs');
+    expect(text).not.toMatch(/^-\s*$/m);
   });
 });

@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import type { RawJob } from '../../shared/types.js';
 import { detectChallengePage, fetchRenderedHtml } from './browser.js';
-import type { JobSourceAdapter } from './types.js';
+import { stripHtml, type JobSourceAdapter } from './types.js';
 
 export function parseJobStreetHtml(html: string): RawJob[] {
   const $ = cheerio.load(html);
@@ -23,7 +23,7 @@ export function parseJobStreetHtml(html: string): RawJob[] {
     const salaryText = $(el).find('[data-automation="jobSalary"]').first().text().trim() || undefined;
     const desc =
       $(el).find('[data-automation="jobShortDescription"]').first().text().trim() ||
-      $(el).text().replace(/\s+/g, ' ').trim();
+      stripHtml($(el).html() || '');
 
     jobs.push({
       source: 'jobstreet',

@@ -192,8 +192,12 @@ function parseDescriptionBlocks(raw: string): DescBlock[] {
   const trimmed = (raw || '').trim();
   if (!trimmed) return [];
 
+  // Repair orphan bullet/heading markers from earlier scrapes (e.g. "-\n\nText" -> "- Text")
+  let normalized = trimmed
+    .replace(/^[-•*]\s*\n+(?=\S)/gm, '- ')
+    .replace(/^##\s*\n+(?=\S)/gm, '## ');
+
   // Fallback for legacy single-line scraped descriptions without newlines
-  let normalized = trimmed;
   if (!normalized.includes('\n') && normalized.length > 360) {
     const sentences = normalized.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g);
     if (sentences && sentences.length > 3) {

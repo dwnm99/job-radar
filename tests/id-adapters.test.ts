@@ -16,10 +16,7 @@ describe('Indonesian board HTML/JSON-LD parsers', () => {
   it('parses Glints job cards from HTML', () => {
     const html = `
       <div data-testid="job-card">
-        <a href="/id/opportunities/jobs/frontend-dev/abc123"><h2>Frontend Developer</h2></a>
-        <a href="/id/companies/pt-maju">PT Maju Bersama</a>
-        <span data-testid="location">Jakarta Selatan · Hybrid</span>
-        <span>IDR 14 - 20 Juta</span>
+        <a href="/id/opportunities/jobs/frontend-dev/abc123"><h2>Frontend Developer</h2></a><a href="/id/companies/pt-maju">PT Maju Bersama</a><span data-testid="location">Jakarta Selatan · Hybrid</span><span>IDR 14 - 20 Juta</span>
       </div>
     `;
     const jobs = parseGlintsHtml(html);
@@ -27,6 +24,9 @@ describe('Indonesian board HTML/JSON-LD parsers', () => {
     expect(jobs[0]?.source).toBe('glints');
     expect(jobs[0]?.title).toBe('Frontend Developer');
     expect(jobs[0]?.sourceUrl).toBe('https://glints.com/id/opportunities/jobs/frontend-dev/abc123');
+    expect(jobs[0]?.description).not.toContain('BersamaJakarta');
+    expect(jobs[0]?.description).toContain('PT Maju Bersama');
+    expect(jobs[0]?.description).toContain('IDR 14 - 20 Juta');
   });
 
   it('parses JobStreet job cards from HTML', () => {

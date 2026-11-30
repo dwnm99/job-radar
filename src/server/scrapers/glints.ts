@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import type { RawJob } from '../../shared/types.js';
 import { detectChallengePage, fetchRenderedHtml } from './browser.js';
-import type { JobSourceAdapter } from './types.js';
+import { stripHtml, type JobSourceAdapter } from './types.js';
 
 export function parseGlintsHtml(html: string): RawJob[] {
   const $ = cheerio.load(html);
@@ -23,7 +23,7 @@ export function parseGlintsHtml(html: string): RawJob[] {
       'Unknown';
     const locationRaw =
       $(card).find('[data-testid="location"], [class*="Location"]').first().text().trim() || 'Indonesia';
-    const cardText = $(card).text().replace(/\s+/g, ' ').trim();
+    const cardText = stripHtml($(card).html() || '');
     const salaryMatch = cardText.match(/(?:IDR|Rp\.?)\s*[\d.,]+(?:\s*[-–]\s*[\d.,]+)?(?:\s*(?:Juta|jt))?/i);
 
     if (!title) return;
