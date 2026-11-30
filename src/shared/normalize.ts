@@ -134,7 +134,7 @@ export function parseSalaryRange(text?: string | null): {
   else if (/\bgbp\b|£/i.test(cleaned)) currency = 'GBP';
   else if (/\busd\b|\$/i.test(cleaned)) currency = 'USD';
 
-  const hasJuta = /\b(juta|jt)\b/i.test(cleaned);
+  const hasJuta = /(?:\d|\b)(?:juta|jt)\b/i.test(cleaned);
   const hasK = /\d\s*k\b/i.test(cleaned);
   const multiplier = hasJuta ? 1_000_000 : hasK ? 1_000 : 1;
 

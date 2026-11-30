@@ -64,6 +64,11 @@ describe('parseSalaryRange', () => {
       max: 18_000_000,
       currency: 'IDR',
     });
+    expect(parseSalaryRange('Rp 7-8jt')).toEqual({
+      min: 7_000_000,
+      max: 8_000_000,
+      currency: 'IDR',
+    });
   });
 
   it('parses USD k ranges', () => {

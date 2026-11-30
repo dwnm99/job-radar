@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectChallengePage } from '../src/server/scrapers/browser.js';
-import { parseGlintsHtml } from '../src/server/scrapers/glints.js';
+import { parseGlintsDetailHtml, parseGlintsHtml } from '../src/server/scrapers/glints.js';
 import { parseJobStreetHtml } from '../src/server/scrapers/jobstreet.js';
 import { parseKalibrrHtml } from '../src/server/scrapers/kalibrr.js';
 import { parseDeallsHtml } from '../src/server/scrapers/dealls.js';
@@ -73,5 +73,71 @@ describe('Indonesian board HTML/JSON-LD parsers', () => {
     expect(jobs).toHaveLength(1);
     expect(jobs[0]?.source).toBe('dealls');
     expect(jobs[0]?.sourceUrl).toBe('https://dealls.com/loker/ui-ux-designer~pt-karya');
+  });
+
+  it('skips outer Glints list wrapper so multiple companies never bleed into one job', () => {
+    const html = `
+      <div class="CompactJobCardListsc__JobCardListContainer">
+        <div class="JobCardsc__JobcardContainer">
+          <a href="/id/opportunities/jobs/social-media-analyst/id-1?traceInfo=abc"><h2>Social Media Analyst</h2></a>
+          <a href="/id/companies/skavana">Skavana Consumer Partners</a>
+          <span class="Location">Jakarta Selatan</span>
+        </div>
+        <div class="JobCardsc__JobcardContainer">
+          <a href="/id/opportunities/jobs/it-business-analyst/id-2?traceInfo=def"><h2>IT Business Process Analyst</h2></a>
+          <a href="/id/companies/solusi">PT Solusi Inovasi Selaras</a>
+          <span class="Location">Jakarta Utara</span>
+        </div>
+      </div>
+    `;
+    const jobs = parseGlintsHtml(html);
+    expect(jobs).toHaveLength(2);
+    expect(jobs[0]?.company).toBe('Skavana Consumer Partners');
+    expect(jobs[0]?.description).not.toContain('PT Solusi Inovasi Selaras');
+    expect(jobs[1]?.company).toBe('PT Solusi Inovasi Selaras');
+  });
+
+  it('parses Glints __NEXT_DATA__ structured payload and JSON-LD detail description', () => {
+    const nextPayload = {
+      props: {
+        pageProps: {
+          initialJobs: {
+            jobsInPage: [
+              {
+                id: 'a56f7c22-1e12-4819-90f9-88ba7f4a1f09',
+                title: 'Social Media Analyst',
+                workArrangementOption: 'ONSITE',
+                createdAt: '2026-11-20T04:37:30Z',
+                company: { name: 'Skavana Consumer Partners' },
+                salaries: [{ minAmount: 7_000_000, maxAmount: 8_000_000, CurrencyCode: 'IDR' }],
+                location: {
+                  formattedName: 'Kebayoran Baru',
+                  parents: [{ formattedName: 'Jakarta Selatan' }, { formattedName: 'Indonesia' }],
+                },
+                skills: [{ skill: { name: 'B2B Marketing' } }, { skill: { name: 'Meta Ads' } }],
+              },
+            ],
+          },
+        },
+      },
+    };
+    const searchHtml = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(nextPayload)}</script>`;
+    const jobs = parseGlintsHtml(searchHtml);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.company).toBe('Skavana Consumer Partners');
+    expect(jobs[0]?.salaryMin).toBe(7_000_000);
+    expect(jobs[0]?.salaryMax).toBe(8_000_000);
+    expect(jobs[0]?.salaryCurrency).toBe('IDR');
+    expect(jobs[0]?.workModeHint).toBe('onsite');
+    expect(jobs[0]?.tags).toEqual(['B2B Marketing', 'Meta Ads']);
+
+    const detailHtml = `
+      <script type="application/ld+json">
+        {"@context":"https://schema.org/","@type":"JobPosting","title":"Social Media Analyst","description":"<p>What You'll Do:</p><ul><li><p>Run Instagram &amp; TikTok campaigns</p></li></ul>"}
+      </script>
+    `;
+    const desc = parseGlintsDetailHtml(detailHtml);
+    expect(desc).toContain('What You\'ll Do:');
+    expect(desc).toContain('- Run Instagram & TikTok campaigns');
   });
 });

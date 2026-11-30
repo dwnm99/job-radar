@@ -97,8 +97,21 @@ export function createRepositories(db: DatabaseSync) {
     `);
     const updateStmt = db.prepare(`
       UPDATE jobs
-      SET last_seen_at = ?, description = CASE WHEN length(?) > length(description) THEN ? ELSE description END,
-          legit_score = ?, legit_signals_json = ?, is_stale = ?
+      SET last_seen_at = ?,
+          source_url = ?,
+          location_raw = ?,
+          city = ?,
+          country = ?,
+          work_mode = ?,
+          salary_min = COALESCE(?, salary_min),
+          salary_max = COALESCE(?, salary_max),
+          salary_currency = COALESCE(?, salary_currency),
+          description = CASE WHEN length(trim(?)) > 0 THEN ? ELSE description END,
+          tags_json = CASE WHEN ? != '[]' THEN ? ELSE tags_json END,
+          posted_at = COALESCE(?, posted_at),
+          legit_score = ?,
+          legit_signals_json = ?,
+          is_stale = ?
       WHERE dedupe_hash = ?
     `);
 
@@ -142,10 +155,23 @@ export function createRepositories(db: DatabaseSync) {
 
         const existing = findStmt.get(dedupeHash);
         if (existing) {
+          const desc = raw.description || '';
+          const tagsJson = JSON.stringify(raw.tags || []);
           updateStmt.run(
             nowIso,
-            raw.description,
-            raw.description,
+            raw.sourceUrl,
+            (raw.locationRaw || '').trim(),
+            city,
+            country,
+            workMode,
+            parsedSalary.min,
+            parsedSalary.max,
+            parsedSalary.currency,
+            desc,
+            desc,
+            tagsJson,
+            tagsJson,
+            raw.postedAt ?? null,
             legit.score,
             JSON.stringify(legit.signals),
             legit.isStale ? 1 : 0,

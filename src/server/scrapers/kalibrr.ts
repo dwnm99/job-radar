@@ -9,6 +9,15 @@ export function parseKalibrrHtml(html: string): RawJob[] {
   const seen = new Set<string>();
 
   $('[itemtype*="JobPosting"], div:has(> a[href*="/jobs/"])').each((_, el) => {
+    const uniqueLinks = new Set(
+      $(el)
+        .find('a[href*="/jobs/"]')
+        .map((__, a) => ($(a).attr('href') || '').split('?')[0])
+        .get()
+        .filter(Boolean)
+    );
+    if (uniqueLinks.size !== 1) return;
+
     const linkEl = $(el).find('a[itemprop="title"], a[href*="/jobs/"]').first();
     const href = linkEl.attr('href');
     const title = linkEl.text().trim();

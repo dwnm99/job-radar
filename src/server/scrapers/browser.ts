@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { chromium, firefox, type Browser } from 'playwright-core';
+import { chromium, firefox, type Browser, type BrowserContext } from 'playwright-core';
 import type { AppSettings } from '../../shared/types.js';
 
 const CHROME_CANDIDATES = [
@@ -59,12 +59,11 @@ function createAbortError(): DOMException {
   return new DOMException('Scrape aborted', 'AbortError');
 }
 
-export async function fetchRenderedHtml(
-  url: string,
+export async function withBrowserContext<T>(
   settings: AppSettings,
   signal: AbortSignal,
-  waitSelector?: string
-): Promise<{ html: string; title: string }> {
+  fn: (context: BrowserContext) => Promise<T>
+): Promise<T> {
   if (signal.aborted) {
     throw createAbortError();
   }
@@ -84,19 +83,37 @@ export async function fetchRenderedHtml(
       userAgent:
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     });
-    const page = await context.newPage();
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 35_000 });
-    if (waitSelector) {
-      await page.waitForSelector(waitSelector, { timeout: 10_000 }).catch(() => {});
-    } else {
-      await page.waitForTimeout(2500);
+    try {
+      return await fn(context);
+    } finally {
+      await context.close().catch(() => {});
     }
-    const title = await page.title();
-    const html = await page.content();
-    await context.close();
-    return { html, title };
   } finally {
     signal.removeEventListener('abort', onAbort);
     await browser.close().catch(() => {});
   }
+}
+
+export async function fetchRenderedHtml(
+  url: string,
+  settings: AppSettings,
+  signal: AbortSignal,
+  waitSelector?: string
+): Promise<{ html: string; title: string }> {
+  return withBrowserContext(settings, signal, async (context) => {
+    const page = await context.newPage();
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 35_000 });
+      if (waitSelector) {
+        await page.waitForSelector(waitSelector, { timeout: 10_000 }).catch(() => {});
+      } else {
+        await page.waitForTimeout(2500);
+      }
+      const title = await page.title();
+      const html = await page.content();
+      return { html, title };
+    } finally {
+      await page.close().catch(() => {});
+    }
+  });
 }

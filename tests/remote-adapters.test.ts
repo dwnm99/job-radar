@@ -56,7 +56,7 @@ describe('Global remote adapters parsers', () => {
         {
           url: 'https://jobicy.com/jobs/123',
           jobTitle: 'Data Analyst',
-          companyName: 'MetricLabs',
+          companyName: 'hims &#038; hers',
           jobGeo: 'Anywhere',
           annualSalaryMin: 60000,
           annualSalaryMax: 75000,
@@ -70,6 +70,7 @@ describe('Global remote adapters parsers', () => {
     expect(jobs).toHaveLength(1);
     expect(jobs[0]?.source).toBe('jobicy');
     expect(jobs[0]?.title).toBe('Data Analyst');
+    expect(jobs[0]?.company).toBe('hims & hers');
   });
 
   it('parses We Work Remotely RSS feed and filters by query', () => {

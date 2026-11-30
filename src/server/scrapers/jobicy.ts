@@ -1,5 +1,5 @@
 import type { RawJob } from '../../shared/types.js';
-import { stripHtml, toIsoOrNull, type JobSourceAdapter } from './types.js';
+import { decodeHtmlEntities, stripHtml, toIsoOrNull, type JobSourceAdapter } from './types.js';
 
 interface JobicyResponse {
   jobs?: Array<{
@@ -28,9 +28,9 @@ export function parseJobicyPayload(data: JobicyResponse): RawJob[] {
       return {
         source: 'jobicy',
         sourceUrl: j.url!,
-        title: j.jobTitle!.trim(),
-        company: (j.companyName || 'Unknown').trim(),
-        locationRaw: loc,
+        title: decodeHtmlEntities(j.jobTitle!).trim(),
+        company: decodeHtmlEntities(j.companyName || 'Unknown').trim(),
+        locationRaw: decodeHtmlEntities(loc),
         workModeHint: isGlobal ? 'remote_worldwide' : 'remote_country',
         salaryMin: Number.isFinite(minNum) && minNum > 0 ? minNum : null,
         salaryMax: Number.isFinite(maxNum) && maxNum > 0 ? maxNum : null,

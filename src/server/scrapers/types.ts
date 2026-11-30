@@ -1,3 +1,4 @@
+import * as cheerio from 'cheerio';
 import type { AppSettings, RawJob, SourceId } from '../../shared/types.js';
 
 export interface ScrapeQuery {
@@ -24,8 +25,30 @@ export interface JobSourceAdapter {
   search(query: ScrapeQuery, ctx: AdapterContext): Promise<AdapterResult>;
 }
 
+export function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&#(\d+);/g, (match, dec: string) => {
+      const code = Number(dec);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (match, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+    })
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/(?:&apos;|&rsquo;|&lsquo;)/gi, "'")
+    .replace(/(?:&rdquo;|&ldquo;)/gi, '"')
+    .replace(/&mdash;/gi, '—')
+    .replace(/&ndash;/gi, '–')
+    .replace(/&bull;/gi, '•');
+}
+
 export function stripHtml(html: string): string {
-  return html
+  const withoutTags = html
     .replace(/<(script|style|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<h[1-6]\b[^>]*>/gi, '\n\n## ')
@@ -33,18 +56,10 @@ export function stripHtml(html: string): string {
     .replace(/<li\b[^>]*>/gi, '\n- ')
     .replace(/<\/li>/gi, '\n')
     .replace(/<\/(p|div|section|article|ul|ol|tr|blockquote)>/gi, '\n\n')
-    .replace(/<(p|div|section|article|ul|ol|blockquote)\b[^>]*>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/(?:&#39;|&apos;|&#x27;|&rsquo;|&lsquo;)/gi, "'")
-    .replace(/(?:&rdquo;|&ldquo;)/gi, '"')
-    .replace(/&mdash;/gi, '—')
-    .replace(/&ndash;/gi, '–')
-    .replace(/&bull;/gi, '•')
+    .replace(/<(p|div|section|article|ul|ol|tr|blockquote)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ');
+
+  return decodeHtmlEntities(withoutTags)
     .split('\n')
     .map((line) => line.replace(/[ \t]+/g, ' ').trim())
     .join('\n')
@@ -53,6 +68,47 @@ export function stripHtml(html: string): string {
     .replace(/^(?:##|-)\s*$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+export function extractJsonLdJobDescription(html: string): string | null {
+  const $ = cheerio.load(html);
+  const scripts = $('script[type="application/ld+json"]')
+    .map((_, el) => $(el).text())
+    .get();
+
+  const findJobPosting = (node: unknown): Record<string, unknown> | null => {
+    if (!node || typeof node !== 'object') return null;
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        const hit = findJobPosting(item);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    const rec = node as Record<string, unknown>;
+    const t = rec['@type'];
+    if (t === 'JobPosting' || (Array.isArray(t) && t.includes('JobPosting'))) {
+      return rec;
+    }
+    if (Array.isArray(rec['@graph'])) {
+      return findJobPosting(rec['@graph']);
+    }
+    return null;
+  };
+
+  for (const raw of scripts) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      const posting = findJobPosting(parsed);
+      if (posting && typeof posting.description === 'string' && posting.description.trim()) {
+        const cleaned = stripHtml(posting.description);
+        if (cleaned) return cleaned;
+      }
+    } catch {
+      // Ignore malformed JSON-LD script blocks
+    }
+  }
+  return null;
 }
 
 export function toIsoOrNull(raw?: string | null): string | null {
