@@ -99,9 +99,19 @@ export function rankJobsForResume(
 
   const scored = jobs.map((job, idx) => {
     const jobText = `${job.title} ${job.tags.join(' ')} ${job.description}`;
-    const jobSkills = Array.from(
-      new Set([...extractSkillsFromText(jobText), ...job.tags.filter((t) => t.length > 1 && t.length <= 25)])
-    );
+    const jobSkillsMap = new Map<string, string>();
+    for (const skill of extractSkillsFromText(jobText)) {
+      const key = skill.toLowerCase();
+      if (!jobSkillsMap.has(key)) jobSkillsMap.set(key, skill);
+    }
+    for (const tag of job.tags) {
+      const trimmed = tag.trim();
+      if (trimmed.length > 1 && trimmed.length <= 25) {
+        const key = trimmed.toLowerCase();
+        if (!jobSkillsMap.has(key)) jobSkillsMap.set(key, trimmed);
+      }
+    }
+    const jobSkills = Array.from(jobSkillsMap.values());
 
     const matchedSkills: string[] = [];
     const missingSkills: string[] = [];

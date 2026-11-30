@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeResumeText, rankJobsForResume } from '../src/server/services/resume-matcher.js';
+import { extractResumeText } from '../src/server/services/resume-parser.js';
 import type { JobRecord } from '../src/shared/types.js';
 
 function makeJob(overrides: Partial<JobRecord>): JobRecord {
@@ -85,5 +86,39 @@ describe('rankJobsForResume', () => {
     expect(ranked[0]?.matchScore).toBeGreaterThan(ranked[1]?.matchScore ?? 0);
     expect(ranked[0]?.matchedSkills).toContain('React');
     expect(ranked[0]?.missingSkills).toContain('GraphQL');
+  });
+
+  it('deduplicates job skills case-insensitively while preferring canonical skill names', () => {
+    const job = makeJob({
+      id: 'dedupe',
+      title: 'Frontend Engineer',
+      description: 'Building apps with React and modern tooling.',
+      tags: ['react', 'typescript'],
+    });
+
+    const ranked = rankJobsForResume([job], {
+      rawText: 'Frontend Engineer experienced with React and TypeScript',
+      skills: ['React', 'TypeScript'],
+      roles: ['Frontend Developer'],
+    });
+
+    const matched = ranked[0]?.matchedSkills ?? [];
+    expect(matched.filter((s) => s.toLowerCase() === 'react')).toEqual(['React']);
+    expect(matched.filter((s) => s.toLowerCase() === 'typescript')).toEqual(['TypeScript']);
+  });
+});
+
+describe('extractResumeText', () => {
+  it('extracts trimmed UTF-8 text from .txt buffers', async () => {
+    const buffer = Buffer.from('  Budi Santoso\nFrontend Developer — React & TypeScript  \n', 'utf8');
+    const text = await extractResumeText(buffer, 'resume.txt');
+    expect(text).toBe('Budi Santoso\nFrontend Developer — React & TypeScript');
+  });
+
+  it('throws a clear error for unsupported file extensions', async () => {
+    const buffer = Buffer.from('MZ...', 'utf8');
+    await expect(extractResumeText(buffer, 'malware.exe')).rejects.toThrow(
+      /unsupported resume format/i
+    );
   });
 });
