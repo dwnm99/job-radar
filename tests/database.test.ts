@@ -95,4 +95,21 @@ describe('SQLite repositories', () => {
 
     db.close();
   });
+
+  it('excludes jobs unseen for more than 14 days when hideStale is true', () => {
+    const db = createDatabase(':memory:');
+    const repos = createRepositories(db);
+
+    repos.upsertJobs([sampleJobs[0]!]);
+    const twentyDaysAgo = new Date(Date.now() - 20 * 24 * 60 * 60 * 1000).toISOString();
+    db.prepare('UPDATE jobs SET last_seen_at = ?, is_stale = 0').run(twentyDaysAgo);
+
+    expect(repos.queryJobs({ hideStale: true })).toHaveLength(0);
+
+    const visibleWhenShown = repos.queryJobs({ hideStale: false });
+    expect(visibleWhenShown).toHaveLength(1);
+    expect(visibleWhenShown[0]?.isStale).toBe(true);
+
+    db.close();
+  });
 });

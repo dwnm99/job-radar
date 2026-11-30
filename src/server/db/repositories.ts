@@ -223,7 +223,9 @@ export function createRepositories(db: DatabaseSync) {
     }
 
     if (filters.hideStale) {
-      where.push('j.is_stale = 0');
+      const staleCutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+      where.push('j.is_stale = 0 AND j.last_seen_at >= ?');
+      params.push(staleCutoff);
     }
 
     if (filters.sources && filters.sources.length > 0) {
