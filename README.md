@@ -23,6 +23,10 @@ npm run build
 npm start
 ```
 
+### Windows One-Click Launch (No Terminal)
+
+After building once (`npm run build`), double-click **`Start Job Radar.vbs`** (you can right-click → *Send to → Desktop (create shortcut)*). It starts the server silently in the background and opens the dashboard in your default browser. To stop the server cleanly, open **Settings (gear icon) → Stop Server** inside the dashboard.
+
 ## Environment Variables
 
 | Variable | Default | Purpose |

@@ -512,4 +512,26 @@ describe('Hono API routes & ScrapeCoordinator', () => {
       db.close();
     }
   });
+
+  it('triggers onShutdown callback via POST /api/server/shutdown', async () => {
+    const db = createDatabase(':memory:');
+    const repos = createRepositories(db);
+    const coordinator = new ScrapeCoordinator(repos, makeStubRegistry());
+    let shutdownCalled = false;
+    const app = createApp({
+      repos,
+      coordinator,
+      onShutdown: () => {
+        shutdownCalled = true;
+      },
+    });
+    try {
+      const res = await app.request('/api/server/shutdown', { method: 'POST' });
+      expect(res.status).toBe(200);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(shutdownCalled).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
 });

@@ -178,11 +178,23 @@ function validateFiltersObject(
   return { ok: true, filters };
 }
 
-export function createApp(deps: { repos: Repositories; coordinator: ScrapeCoordinator }) {
-  const { repos, coordinator } = deps;
+export function createApp(deps: {
+  repos: Repositories;
+  coordinator: ScrapeCoordinator;
+  onShutdown?: () => void;
+}) {
+  const { repos, coordinator, onShutdown } = deps;
   const app = new Hono();
 
   app.get('/api/health', (c) => c.json({ ok: true }));
+
+  app.post('/api/server/shutdown', (c) => {
+    if (!onShutdown) {
+      return c.json({ error: 'Server shutdown is not available in this runtime' }, 501);
+    }
+    setTimeout(() => onShutdown(), 150);
+    return c.json({ ok: true, message: 'Job Radar server is shutting down' });
+  });
 
   app.get('/api/jobs', (c) => {
     const minLegit = parseOptionalFiniteNumber(c.req.query('minLegitScore'));

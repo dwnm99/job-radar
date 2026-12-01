@@ -14,7 +14,7 @@ const DB_PATH = process.env.DB_PATH || 'data/jobs.db';
 const db = createDatabase(DB_PATH);
 const repos = createRepositories(db);
 const coordinator = new ScrapeCoordinator(repos, ADAPTER_REGISTRY);
-const app = createApp({ repos, coordinator });
+const app = createApp({ repos, coordinator, onShutdown: () => shutdown() });
 
 const server = serve({ fetch: app.fetch, hostname: HOST, port: PORT }, () => {
   console.log(`Job Radar server listening on http://${HOST}:${PORT}`);
@@ -39,6 +39,9 @@ function shutdown(): void {
       closeDb();
       process.exit(0);
     });
+    if ('closeAllConnections' in server && typeof server.closeAllConnections === 'function') {
+      server.closeAllConnections();
+    }
     setTimeout(() => {
       closeDb();
       process.exit(0);

@@ -46,6 +46,7 @@ export function App() {
     firefox: null,
   });
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [serverStopped, setServerStopped] = useState(false);
 
   const loadSeqRef = useRef(0);
 
@@ -165,6 +166,29 @@ export function App() {
     });
 
   const selectedJob = jobs.find((j) => j.id === selectedId) ?? null;
+
+  if (serverStopped) {
+    return (
+      <div
+        className="h-screen flex items-center justify-center p-6"
+        style={{ backgroundColor: 'var(--bg-canvas)' }}
+      >
+        <div
+          className="max-w-md w-full rounded border p-6 text-center space-y-3"
+          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-default)' }}
+        >
+          <div className="inline-flex items-center gap-2 font-bold text-lg" style={{ color: 'var(--accent-primary)' }}>
+            <Radar size={22} />
+            <span>Job Radar Stopped</span>
+          </div>
+          <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+            The local Job Radar server has shut down cleanly. You can close this tab now, or double-click{' '}
+            <strong>Start Job Radar.vbs</strong> whenever you want to run it again.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen flex flex-col overflow-hidden">
@@ -397,6 +421,12 @@ export function App() {
               const run = await api.updateDb();
               setScrapeRun(run);
             }
+          })
+        }
+        onStopServer={() =>
+          runMutation(async () => {
+            await api.shutdownServer();
+            setServerStopped(true);
           })
         }
       />

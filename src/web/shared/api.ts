@@ -89,6 +89,10 @@ export const api = {
     return res.deleted;
   },
 
+  async shutdownServer(): Promise<void> {
+    await requestJson('/api/server/shutdown', { method: 'POST' });
+  },
+
   async cancelScrape(): Promise<void> {
     await requestJson('/api/scrape/cancel', { method: 'POST' });
   },

@@ -9,6 +9,7 @@ interface SettingsDrawerProps {
   onClose: () => void;
   onSave: (patch: Partial<AppSettings>) => Promise<void>;
   onClearUnsaved: (thenRefresh: boolean) => Promise<void>;
+  onStopServer: () => Promise<void>;
 }
 
 export function SettingsDrawer({
@@ -18,6 +19,7 @@ export function SettingsDrawer({
   onClose,
   onSave,
   onClearUnsaved,
+  onStopServer,
 }: SettingsDrawerProps) {
   const [draft, setDraft] = useState<AppSettings | null>(settings);
   const [watchlistText, setWatchlistText] = useState('');
@@ -165,6 +167,28 @@ export function SettingsDrawer({
               Clear &amp; Refresh DB
             </button>
           </div>
+        </section>
+
+        <section
+          className="space-y-2 text-sm pt-3 border-t"
+          style={{ borderColor: 'var(--border-default)' }}
+        >
+          <div className="font-semibold">Local Server</div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Stop the background Job Radar server cleanly. Double-click <code>Start Job Radar.vbs</code> whenever you want to launch it again.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm('Stop the local Job Radar server now?')) {
+                void onStopServer().then(() => onClose());
+              }
+            }}
+            className="px-3 py-1.5 rounded text-xs font-medium cursor-pointer"
+            style={{ backgroundColor: 'var(--legit-risk-bg)', color: 'var(--legit-risk-text)' }}
+          >
+            Stop Server
+          </button>
         </section>
 
         <div className="flex justify-end gap-2 pt-2">
