@@ -1,6 +1,6 @@
 Option Explicit
 
-Dim fso, shell, appDir, port, envFile, line, parts, url, healthUrl, i, dataDir
+Dim fso, shell, appDir, port, envFile, line, parts, url, healthUrl, i, dataDir, cmd
 
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set shell = CreateObject("WScript.Shell")
@@ -27,16 +27,20 @@ url = "http://127.0.0.1:" & port
 healthUrl = url & "/api/health"
 
 Function IsServerReady(checkUrl)
+  Dim http, statusCode
+  IsServerReady = False
   On Error Resume Next
-  Dim http
   Set http = CreateObject("WinHttp.WinHttpRequest.5.1")
   http.SetTimeouts 500, 500, 500, 500
   http.Open "GET", checkUrl, False
   http.Send
-  If Err.Number = 0 And http.Status = 200 Then
-    IsServerReady = True
-  Else
-    IsServerReady = False
+  If Err.Number = 0 Then
+    statusCode = http.Status
+    If Err.Number = 0 Then
+      If statusCode = 200 Then
+        IsServerReady = True
+      End If
+    End If
   End If
   Err.Clear
   On Error GoTo 0
@@ -55,8 +59,8 @@ If Not fso.FolderExists(dataDir) Then
 End If
 
 ' Launch Job Radar silently in background (window style 0 = hidden)
-shell.CurrentDirectory = appDir
-shell.Run "cmd.exe /c npm start > data\server.log 2>&1", 0, False
+cmd = "cmd.exe /c cd /d """ & appDir & """ && npm start > data\server.log 2>&1"
+shell.Run cmd, 0, False
 
 ' Wait up to 15 seconds for server health check
 For i = 1 To 30
