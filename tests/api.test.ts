@@ -597,4 +597,36 @@ describe('Hono API routes & ScrapeCoordinator', () => {
       db.close();
     }
   });
+
+  it('validates and passes location through POST /api/scrape/live to the adapter', async () => {
+    let observedLocation: string | undefined;
+    const { db, repos, coordinator, app } = setupTestServer({
+      linkedin: async (query) => {
+        observedLocation = query.location;
+        return { source: 'linkedin', status: 'ok', jobs: [] };
+      },
+    });
+    try {
+      const invalidRes = await app.request('/api/scrape/live', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: 'analyst', location: 123, sources: ['linkedin'] }),
+      });
+      expect(invalidRes.status).toBe(400);
+
+      const validRes = await app.request('/api/scrape/live', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: 'analyst', location: 'Singapore', sources: ['linkedin'] }),
+      });
+      expect(validRes.status).toBe(202);
+      const { run } = (await validRes.json()) as { run: ScrapeRun };
+
+      const finished = await waitForRunCompletion(coordinator, repos, run.id);
+      expect(finished.status).toBe('completed');
+      expect(observedLocation).toBe('Singapore');
+    } finally {
+      db.close();
+    }
+  });
 });

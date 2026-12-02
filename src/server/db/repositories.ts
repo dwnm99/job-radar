@@ -110,7 +110,9 @@ export function createRepositories(db: DatabaseSync) {
     const nowIso = new Date().toISOString();
     let inserted = 0;
 
-    const findStmt = db.prepare('SELECT id, description FROM jobs WHERE dedupe_hash = ?');
+    const findStmt = db.prepare(
+      'SELECT id, description, posted_at, salary_min, salary_max FROM jobs WHERE dedupe_hash = ?'
+    );
     const insertStmt = db.prepare(`
       INSERT INTO jobs (
         id, dedupe_hash, source, source_url, title, company, company_normalized,
@@ -167,7 +169,15 @@ export function createRepositories(db: DatabaseSync) {
         });
         const dedupeHash = createHash('sha256').update(dedupeKey).digest('hex');
 
-        const existing = findStmt.get(dedupeHash) as { id: string; description: string } | undefined;
+        const existing = findStmt.get(dedupeHash) as
+          | {
+              id: string;
+              description: string;
+              posted_at: string | null;
+              salary_min: number | null;
+              salary_max: number | null;
+            }
+          | undefined;
         const incomingDesc = (raw.description || '').trim();
         const effectiveDesc =
           existing && existing.description.trim().length > incomingDesc.length
@@ -179,9 +189,9 @@ export function createRepositories(db: DatabaseSync) {
           sourceUrl: raw.sourceUrl,
           company: raw.company,
           description: effectiveDesc,
-          postedAt: raw.postedAt ?? null,
-          salaryMin: parsedSalary.min,
-          salaryMax: parsedSalary.max,
+          postedAt: raw.postedAt ?? existing?.posted_at ?? null,
+          salaryMin: parsedSalary.min ?? existing?.salary_min ?? null,
+          salaryMax: parsedSalary.max ?? existing?.salary_max ?? null,
         });
 
         if (existing) {
@@ -505,15 +515,21 @@ export function createRepositories(db: DatabaseSync) {
 
   function updateSettings(patch: Partial<AppSettings>): AppSettings {
     const current = getSettings();
+    const enabledSources = Array.isArray(patch.enabledSources)
+      ? Array.from(new Set(patch.enabledSources.filter((s): s is SourceId => VALID_SOURCE_SET.has(s))))
+      : current.enabledSources;
+    const rawRegions = Array.isArray(patch.linkedinRegions)
+      ? patch.linkedinRegions.filter((r): r is LinkedInRegion => VALID_LI_REGION_SET.has(r))
+      : [];
+    const linkedinRegions =
+      rawRegions.length > 0 ? Array.from(new Set(rawRegions)) : current.linkedinRegions;
     const merged: AppSettings = {
       ...current,
       ...patch,
+      enabledSources,
       liveSearchMaxPages: clampPages(patch.liveSearchMaxPages ?? current.liveSearchMaxPages, 2),
       updateDbMaxPages: clampPages(patch.updateDbMaxPages ?? current.updateDbMaxPages, 3),
-      linkedinRegions:
-        patch.linkedinRegions && patch.linkedinRegions.length > 0
-          ? Array.from(new Set(patch.linkedinRegions))
-          : current.linkedinRegions,
+      linkedinRegions,
       knownSources: [...ALL_SOURCES],
     };
     db.prepare('UPDATE settings SET value_json = ? WHERE key = ?').run(JSON.stringify(merged), 'app_settings');

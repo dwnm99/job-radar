@@ -32,28 +32,53 @@ describe('SEA & Indonesian Phase 2 adapters', () => {
     expect(jobs[0]?.salaryMin).toBe(15_000_000);
     expect(jobs[0]?.salaryCurrency).toBe('IDR');
     expect(jobs[0]?.tags).toEqual(['SQL', 'Python']);
+
+    const maxOnly = parseTechInAsiaPayload({
+      data: [
+        {
+          id: 'max-only-1',
+          title: 'Product Analyst',
+          salary_min: null,
+          salary_max: 20_000_000,
+          currency: null,
+          company: { name: 'PT MaxOnly' },
+        },
+      ],
+    });
+    expect(maxOnly[0]?.salaryMin).toBeNull();
+    expect(maxOnly[0]?.salaryMax).toBe(20_000_000);
+    expect(maxOnly[0]?.salaryCurrency).toBe('IDR');
   });
 
   it('parses KitaLulus search cards and JSON-LD detail HTML', () => {
     const html = `
       <div>
-        <a href="/lowongan/detail/data-analyst-officer-pigx">
+        <a href="/lowongan/detail/data-analyst-officer-pigx?utm=1#section">
           <h3>Data Analyst Officer</h3>
           <p>PT Trinitas Strategi Solusi</p>
           <p>Jakarta Selatan, DKI Jakarta</p>
           <p>Minimal S1</p>
           <p>Rp 5.729.877 - Rp 6.000.000</p>
         </a>
+        <a href="/lowongan/detail/remote-bi-analyst#top">
+          <h3>BI Analyst</h3>
+          <p>Malang, Jawa Timur</p>
+          <p>Remote</p>
+          <p>PT Analitika Nusantara</p>
+        </a>
       </div>
     `;
     const jobs = parseKitaLulusHtml(html);
-    expect(jobs).toHaveLength(1);
+    expect(jobs).toHaveLength(2);
     expect(jobs[0]?.source).toBe('kitalulus');
     expect(jobs[0]?.sourceUrl).toBe('https://www.kitalulus.com/lowongan/detail/data-analyst-officer-pigx');
     expect(jobs[0]?.title).toBe('Data Analyst Officer');
     expect(jobs[0]?.company).toBe('PT Trinitas Strategi Solusi');
     expect(jobs[0]?.locationRaw).toBe('Jakarta Selatan, DKI Jakarta');
     expect(jobs[0]?.salaryText).toContain('Rp 5.729.877');
+    expect(jobs[1]?.sourceUrl).toBe('https://www.kitalulus.com/lowongan/detail/remote-bi-analyst');
+    expect(jobs[1]?.company).toBe('PT Analitika Nusantara');
+    expect(jobs[1]?.locationRaw).toBe('Malang, Jawa Timur');
 
     const detailHtml = `
       <script type="application/ld+json">

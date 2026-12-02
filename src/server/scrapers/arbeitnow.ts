@@ -38,8 +38,9 @@ export function parseArbeitnowPayload(data: ArbeitnowResponse, query = ''): RawJ
     const tags = Array.isArray(j.tags) ? j.tags.map((t) => String(t).trim()).filter(Boolean) : [];
     if (!matchesQueryText(`${title} ${company} ${tags.join(' ')} ${desc}`, query)) continue;
 
-    const loc = decodeHtmlEntities(j.location || (j.remote ? 'Worldwide' : '')).trim() || 'Worldwide';
-    const isGlobal = !j.location || /worldwide|anywhere|global|remote/i.test(loc);
+    const rawLocation = decodeHtmlEntities(j.location || '').trim();
+    const loc = rawLocation || (j.remote ? 'Worldwide' : 'Unknown');
+    const isGlobal = !rawLocation || /worldwide|anywhere|global/i.test(loc) || /^remote$/i.test(loc);
 
     out.push({
       source: 'arbeitnow',

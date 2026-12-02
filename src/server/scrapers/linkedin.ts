@@ -208,12 +208,12 @@ export const linkedinAdapter: JobSourceAdapter = {
 
       if (allJobs.length > 0 && !stopSearching && !ctx.signal.aborted) {
         const skipUrls = ctx.getEnrichedUrls?.(allJobs.map((j) => j.sourceUrl)) ?? new Set<string>();
-        // ponytail: enrich up to 25 new LinkedIn detail pages per query at concurrency 2 with 450ms pacing to avoid 429s
+        // ponytail: enrich up to 18 new LinkedIn detail pages sequentially (concurrency 1, 1100ms delay) to avoid 429s
         await enrichJobsViaHttp(allJobs, ctx.signal, parseLinkedInDetailHtml, {
           skipUrls,
-          maxToEnrich: 25,
-          concurrency: 2,
-          delayMs: 450,
+          maxToEnrich: 18,
+          concurrency: 1,
+          delayMs: 1100,
           timeoutMs: 12_000,
         });
       }

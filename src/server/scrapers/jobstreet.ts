@@ -92,7 +92,7 @@ export const jobstreetAdapter: JobSourceAdapter = {
           const { blockedMessage, jobs } = await scrapePaginatedBrowserPages(context, ctx.signal, {
             maxPages: query.maxPages,
             maxResults: query.maxResults,
-            waitSelector: 'article[data-automation="normalJob"]',
+            waitSelector: 'article[data-automation="normalJob"], article[data-testid="job-card"]',
             buildUrl: (pageNum) => {
               const pageUrl = new URL(baseUrl);
               if (pageNum > 1) pageUrl.searchParams.set('page', String(pageNum));

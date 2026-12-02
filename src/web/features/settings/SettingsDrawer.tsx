@@ -51,15 +51,15 @@ export function SettingsDrawer({
 }: SettingsDrawerProps) {
   const [draft, setDraft] = useState<AppSettings | null>(settings);
   const [watchlistText, setWatchlistText] = useState('');
-  const [livePagesText, setLivePagesText] = useState('1');
-  const [updatePagesText, setUpdatePagesText] = useState('2');
+  const [livePagesText, setLivePagesText] = useState('2');
+  const [updatePagesText, setUpdatePagesText] = useState('3');
 
   useEffect(() => {
     if (settings) {
       setDraft(settings);
       setWatchlistText(settings.watchlistKeywords.join('\n'));
-      setLivePagesText(String(clampPages(String(settings.liveSearchMaxPages ?? 1), 1)));
-      setUpdatePagesText(String(clampPages(String(settings.updateDbMaxPages ?? 2), 2)));
+      setLivePagesText(String(clampPages(String(settings.liveSearchMaxPages ?? 2), 2)));
+      setUpdatePagesText(String(clampPages(String(settings.updateDbMaxPages ?? 3), 3)));
     }
   }, [settings, open]);
 
@@ -87,8 +87,8 @@ export function SettingsDrawer({
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean);
-    const liveSearchMaxPages = clampPages(livePagesText, draft.liveSearchMaxPages ?? 1);
-    const updateDbMaxPages = clampPages(updatePagesText, draft.updateDbMaxPages ?? 2);
+    const liveSearchMaxPages = clampPages(livePagesText, draft.liveSearchMaxPages ?? 2);
+    const updateDbMaxPages = clampPages(updatePagesText, draft.updateDbMaxPages ?? 3);
     await onSave({
       ...draft,
       liveSearchMaxPages,
@@ -168,7 +168,7 @@ export function SettingsDrawer({
                 value={livePagesText}
                 onChange={(e) => setLivePagesText(e.target.value)}
                 onBlur={() =>
-                  setLivePagesText(String(clampPages(livePagesText, draft.liveSearchMaxPages ?? 1)))
+                  setLivePagesText(String(clampPages(livePagesText, draft.liveSearchMaxPages ?? 2)))
                 }
                 className="w-full rounded border px-2.5 py-1.5 text-sm"
                 style={{ borderColor: 'var(--border-default)' }}
@@ -185,7 +185,7 @@ export function SettingsDrawer({
                 value={updatePagesText}
                 onChange={(e) => setUpdatePagesText(e.target.value)}
                 onBlur={() =>
-                  setUpdatePagesText(String(clampPages(updatePagesText, draft.updateDbMaxPages ?? 2)))
+                  setUpdatePagesText(String(clampPages(updatePagesText, draft.updateDbMaxPages ?? 3)))
                 }
                 className="w-full rounded border px-2.5 py-1.5 text-sm"
                 style={{ borderColor: 'var(--border-default)' }}

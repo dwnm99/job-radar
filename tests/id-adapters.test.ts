@@ -536,6 +536,7 @@ describe('Indonesian adapters pagination, sharedBrowser, and detail enrichment',
     expect(visitedUrls).not.toContain('https://id.jobstreet.com/id/job/101');
     expect(visitedUrls).toContain('https://id.jobstreet.com/id/job/102');
     expect(result.jobs[1]?.description).toContain('Build React interfaces.');
+    expect(waitedSelectors).toContain('article[data-automation="normalJob"], article[data-testid="job-card"]');
     expect(waitedSelectors).toContain('[data-automation="jobAdDetails"], [data-testid="job-details"]');
   });
 
@@ -710,6 +711,45 @@ describe('Indonesian adapters pagination, sharedBrowser, and detail enrichment',
     ]);
     expect(result.jobs[1]?.description).toBe('Enriched via HTTP fast path');
     expect(result.jobs[2]?.description).toBe('Enriched via Playwright fallback');
+  });
+
+  it('preserves page-1 Dealls jobs with status ok when scroll cycle 2+ throws', async () => {
+    const card1 = `<a href="/loker/job-1~co-1"><h3>Role One</h3><span>PT One</span><span>Jakarta</span></a>`;
+    const sharedBrowser = makeMockBrowser({
+      'https://dealls.com/?searchJob=engineer': {
+        html: card1,
+        onScrollOrLoadMore: () => {
+          throw new Error('Execution context was destroyed');
+        },
+      },
+    });
+
+    const result = await deallsAdapter.search(
+      { query: 'engineer', maxPages: 3 },
+      {
+        settings: makeFakeSettings(),
+        signal: new AbortController().signal,
+        sharedBrowser,
+        getEnrichedUrls: () => new Set(['https://dealls.com/loker/job-1~co-1']),
+      }
+    );
+
+    expect(result.status).toBe('ok');
+    expect(result.jobs).toHaveLength(1);
+    expect(result.jobs[0]?.sourceUrl).toBe('https://dealls.com/loker/job-1~co-1');
+  });
+
+  it('treats Glints card links differing only by #fragment or ?query as one job card', () => {
+    const html = `
+      <div class="JobCardsc__JobcardContainer">
+        <a href="/id/opportunities/jobs/backend-dev/abc#top"><h2>Backend Developer</h2></a>
+        <a href="/id/opportunities/jobs/backend-dev/abc?trace=1#apply">Apply</a>
+        <a href="/id/companies/pt-maju">PT Maju</a>
+      </div>
+    `;
+    const jobs = parseGlintsHtml(html);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.sourceUrl).toBe('https://glints.com/id/opportunities/jobs/backend-dev/abc');
   });
 
   it('stops pagination cleanly when AbortSignal aborts before page 2', async () => {

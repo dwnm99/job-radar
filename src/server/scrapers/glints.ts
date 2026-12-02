@@ -150,6 +150,10 @@ export function parseGlintsDetailHtml(html: string): string | null {
   return null;
 }
 
+function cleanGlintsHref(href: string): string {
+  return href.split('#')[0]?.split('?')[0] || href;
+}
+
 export function parseGlintsHtml(html: string): RawJob[] {
   const fromNext = parseGlintsNextData(html);
   if (fromNext.length > 0) return fromNext;
@@ -164,7 +168,7 @@ export function parseGlintsHtml(html: string): RawJob[] {
       const uniqueJobHrefs = new Set(
         $(card)
           .find('a[href*="/opportunities/jobs/"]')
-          .map((__, a) => ($(a).attr('href') || '').split('?')[0])
+          .map((__, a) => cleanGlintsHref($(a).attr('href') || ''))
           .get()
           .filter(Boolean)
       );
@@ -173,7 +177,7 @@ export function parseGlintsHtml(html: string): RawJob[] {
       const linkEl = $(card).find('a[href*="/opportunities/jobs/"]').first();
       const href = linkEl.attr('href');
       if (!href) return;
-      const cleanHref = href.split('#')[0]?.split('?')[0] || href;
+      const cleanHref = cleanGlintsHref(href);
       const sourceUrl = cleanHref.startsWith('http') ? cleanHref : `https://glints.com${cleanHref}`;
       if (seen.has(sourceUrl)) return;
       seen.add(sourceUrl);

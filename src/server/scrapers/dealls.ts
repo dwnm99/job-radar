@@ -175,27 +175,31 @@ export const deallsAdapter: JobSourceAdapter = {
               let prevCount = await searchPage.locator('a[href*="/loker/"][href*="~"]').count();
               for (let pageNum = 2; pageNum <= maxPages; pageNum++) {
                 if (ctx.signal.aborted) break;
-                await searchPage.evaluate(() => {
-                  window.scrollTo(0, document.body.scrollHeight);
-                });
-                const loadMoreBtn = searchPage
-                  .locator('button:has-text("Muat Lebih Banyak"), button:has-text("Load More")')
-                  .first();
-                if (await loadMoreBtn.isVisible().catch(() => false)) {
-                  await loadMoreBtn.click().catch(() => {});
-                }
-                await politeDelay(1500, ctx.signal);
-                if (ctx.signal.aborted) break;
+                try {
+                  await searchPage.evaluate(() => {
+                    window.scrollTo(0, document.body.scrollHeight);
+                  });
+                  const loadMoreBtn = searchPage
+                    .locator('button:has-text("Muat Lebih Banyak"), button:has-text("Load More")')
+                    .first();
+                  if (await loadMoreBtn.isVisible().catch(() => false)) {
+                    await loadMoreBtn.click().catch(() => {});
+                  }
+                  await politeDelay(1500, ctx.signal);
+                  if (ctx.signal.aborted) break;
 
-                const nextTitle = await searchPage.title();
-                const nextHtml = await searchPage.content();
-                if (detectChallengePage(nextHtml, nextTitle)) break;
+                  const nextTitle = await searchPage.title();
+                  const nextHtml = await searchPage.content();
+                  if (detectChallengePage(nextHtml, nextTitle)) break;
 
-                html = nextHtml;
-                const nextCount = await searchPage.locator('a[href*="/loker/"][href*="~"]').count();
-                if (nextCount <= prevCount) break;
-                prevCount = nextCount;
-                if (typeof query.maxResults === 'number' && query.maxResults > 0 && nextCount >= query.maxResults) {
+                  html = nextHtml;
+                  const nextCount = await searchPage.locator('a[href*="/loker/"][href*="~"]').count();
+                  if (nextCount <= prevCount) break;
+                  prevCount = nextCount;
+                  if (typeof query.maxResults === 'number' && query.maxResults > 0 && nextCount >= query.maxResults) {
+                    break;
+                  }
+                } catch {
                   break;
                 }
               }

@@ -41,7 +41,7 @@ export function parseWorkingNomadsPayload(data: unknown, query = ''): RawJob[] {
     if (!matchesQueryText(`${title} ${company} ${tags.join(' ')} ${desc}`, query)) continue;
 
     const loc = decodeHtmlEntities(j.location || 'Anywhere').trim() || 'Anywhere';
-    const isGlobal = !loc || /anywhere|worldwide|global|remote/i.test(loc);
+    const isGlobal = !loc || /anywhere|worldwide|global/i.test(loc) || /^remote$/i.test(loc);
 
     out.push({
       source: 'workingnomads',

@@ -48,6 +48,9 @@ export function parseTechInAsiaPayload(data: TechInAsiaResponse): RawJob[] {
       .filter((s): s is string => Boolean(s));
     const pubIso = toIsoOrNull(item.published_at ? item.published_at.replace(' ', 'T') : null);
 
+    const salaryMin = typeof item.salary_min === 'number' && item.salary_min > 0 ? item.salary_min : null;
+    const salaryMax = typeof item.salary_max === 'number' && item.salary_max > 0 ? item.salary_max : null;
+
     out.push({
       source: 'techinasia',
       sourceUrl: `https://www.techinasia.com/jobs/${item.id}`,
@@ -55,9 +58,9 @@ export function parseTechInAsiaPayload(data: TechInAsiaResponse): RawJob[] {
       company: decodeHtmlEntities(item.company?.name || 'Unknown').trim(),
       locationRaw,
       workModeHint: mapTechInAsiaWorkMode(item),
-      salaryMin: typeof item.salary_min === 'number' && item.salary_min > 0 ? item.salary_min : null,
-      salaryMax: typeof item.salary_max === 'number' && item.salary_max > 0 ? item.salary_max : null,
-      salaryCurrency: item.currency?.currency_code || (item.salary_min && item.salary_min > 0 ? 'IDR' : null),
+      salaryMin,
+      salaryMax,
+      salaryCurrency: item.currency?.currency_code?.trim() || (salaryMin || salaryMax ? 'IDR' : null),
       description: stripHtml(item.description || ''),
       tags,
       postedAt: pubIso,

@@ -141,6 +141,7 @@ describe('ScrapeCoordinator Phase 2 lifecycle', () => {
       const launchMock = vi.fn();
       let observedMaxPages = 0;
       let observedMaxResults = 0;
+      let observedLocation: string | undefined;
       let hasUrlHelper = false;
 
       const registry = makeStubRegistry({
@@ -150,6 +151,7 @@ describe('ScrapeCoordinator Phase 2 lifecycle', () => {
           async search(q, ctx) {
             observedMaxPages = q.maxPages ?? 0;
             observedMaxResults = q.maxResults ?? 0;
+            observedLocation = q.location;
             hasUrlHelper = typeof ctx.getEnrichedUrls === 'function';
             return { source: 'linkedin', status: 'ok', jobs: [] };
           },
@@ -166,6 +168,7 @@ describe('ScrapeCoordinator Phase 2 lifecycle', () => {
       expect(launchMock).not.toHaveBeenCalled();
       expect(observedMaxPages).toBe(4);
       expect(observedMaxResults).toBe(120);
+      expect(observedLocation).toBe('Singapore');
       expect(hasUrlHelper).toBe(true);
     } finally {
       db.close();

@@ -45,6 +45,9 @@ export function parseHimalayasPayload(data: HimalayasResponse): RawJob[] {
       new Set([...(j.categories ?? []), ...(j.parentCategories ?? [])].map((t) => t.trim()).filter(Boolean))
     );
 
+    const salaryMin = typeof j.minSalary === 'number' && j.minSalary > 0 ? j.minSalary : null;
+    const salaryMax = typeof j.maxSalary === 'number' && j.maxSalary > 0 ? j.maxSalary : null;
+
     out.push({
       source: 'himalayas',
       sourceUrl,
@@ -52,9 +55,9 @@ export function parseHimalayasPayload(data: HimalayasResponse): RawJob[] {
       company: decodeHtmlEntities(j.companyName || 'Unknown').trim(),
       locationRaw,
       workModeHint: isGlobal ? 'remote_worldwide' : 'remote_country',
-      salaryMin: typeof j.minSalary === 'number' && j.minSalary > 0 ? j.minSalary : null,
-      salaryMax: typeof j.maxSalary === 'number' && j.maxSalary > 0 ? j.maxSalary : null,
-      salaryCurrency: j.currency || (j.minSalary ? 'USD' : null),
+      salaryMin,
+      salaryMax,
+      salaryCurrency: j.currency?.trim() || (salaryMin || salaryMax ? 'USD' : null),
       description: stripHtml(j.description || j.excerpt || ''),
       tags,
       postedAt: toIsoOrNull(j.pubDate),

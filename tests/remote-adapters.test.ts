@@ -173,6 +173,7 @@ describe('Global remote adapters parsers', () => {
           guid: 'https://himalayas.app/companies/beta/jobs/us-only',
           title: 'US Data Engineer',
           companyName: 'Beta',
+          maxSalary: 110000,
           locationRestrictions: ['United States'],
           description: '<p>US only role.</p>',
           pubDate: '2026-11-28T00:00:00Z',
@@ -187,6 +188,9 @@ describe('Global remote adapters parsers', () => {
     expect(jobs[0]?.postedAt).toMatch(/^20\d\d-/);
     expect(jobs[1]?.workModeHint).toBe('remote_country');
     expect(jobs[1]?.locationRaw).toBe('United States');
+    expect(jobs[1]?.salaryMin).toBeNull();
+    expect(jobs[1]?.salaryMax).toBe(110000);
+    expect(jobs[1]?.salaryCurrency).toBe('USD');
   });
 
   it('parses Arbeitnow paginated JSON payload and filters by query', () => {
@@ -205,6 +209,24 @@ describe('Global remote adapters parsers', () => {
             created_at: 1764288000,
           },
           {
+            slug: 'remote-us-analyst',
+            company_name: 'US Corp',
+            title: 'Data Analyst Remote US',
+            description: '<p>SQL role.</p>',
+            remote: true,
+            url: 'https://www.arbeitnow.com/jobs/companies/us/remote-us-analyst',
+            location: 'Remote - US',
+          },
+          {
+            slug: 'onsite-unknown-analyst',
+            company_name: 'Local GmbH',
+            title: 'Onsite Data Analyst',
+            description: '<p>SQL role.</p>',
+            remote: false,
+            url: 'https://www.arbeitnow.com/jobs/companies/local/onsite-unknown-analyst',
+            location: '',
+          },
+          {
             slug: 'chef-munich',
             company_name: 'Kitchen Co',
             title: 'Head Chef',
@@ -219,10 +241,13 @@ describe('Global remote adapters parsers', () => {
       },
       'data analyst'
     );
-    expect(jobs).toHaveLength(1);
+    expect(jobs).toHaveLength(3);
     expect(jobs[0]?.source).toBe('arbeitnow');
     expect(jobs[0]?.workModeHint).toBe('remote_country');
     expect(jobs[0]?.postedAt).toMatch(/^20\d\d-/);
+    expect(jobs[1]?.workModeHint).toBe('remote_country');
+    expect(jobs[2]?.locationRaw).toBe('Unknown');
+    expect(jobs[2]?.workModeHint).toBe('onsite');
   });
 
   it('parses Working Nomads JSON array and filters by query', () => {
@@ -238,13 +263,29 @@ describe('Global remote adapters parsers', () => {
           location: 'Anywhere',
           pub_date: '2026-11-29T10:00:00Z',
         },
+        {
+          url: 'https://www.workingnomads.com/jobs/de-designer',
+          title: 'Senior Designer',
+          description: '<p>Design systems.</p>',
+          company_name: 'Euro Studio',
+          location: 'Remote, Germany',
+        },
+        {
+          url: 'https://www.workingnomads.com/jobs/remote-designer',
+          title: 'UI Designer',
+          description: '<p>Design interfaces.</p>',
+          company_name: 'Global Studio',
+          location: 'Remote',
+        },
       ],
       'designer'
     );
-    expect(jobs).toHaveLength(1);
+    expect(jobs).toHaveLength(3);
     expect(jobs[0]?.source).toBe('workingnomads');
     expect(jobs[0]?.workModeHint).toBe('remote_worldwide');
     expect(jobs[0]?.tags).toEqual(['Design', 'figma', 'ui', 'ux']);
+    expect(jobs[1]?.workModeHint).toBe('remote_country');
+    expect(jobs[2]?.workModeHint).toBe('remote_worldwide');
   });
 });
 

@@ -211,103 +211,174 @@ describe('SQLite repositories', () => {
 
   it('returns only URLs with descriptions >= 250 chars from getEnrichedUrls and preserves longer descriptions on upsert', () => {
     const db = createDatabase(':memory:');
-    const repos = createRepositories(db);
-    const longDesc = 'Full detailed role description. '.repeat(15); // > 250 chars
+    try {
+      const repos = createRepositories(db);
+      const longDesc = 'Full detailed role description. '.repeat(15); // > 250 chars
 
-    repos.upsertJobs([
-      {
-        source: 'glints',
-        sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/full-1',
-        title: 'Data Analyst',
-        company: 'PT Maju',
-        locationRaw: 'Jakarta',
-        description: longDesc,
-        tags: ['SQL'],
-        postedAt: null,
-      },
-      {
-        source: 'glints',
-        sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/thin-2',
-        title: 'Junior Data Analyst',
-        company: 'PT Maju',
-        locationRaw: 'Jakarta',
-        description: 'Junior Data Analyst at PT Maju\nLocation: Jakarta',
-        tags: [],
-        postedAt: null,
-      },
-    ]);
+      repos.upsertJobs([
+        {
+          source: 'glints',
+          sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/full-1',
+          title: 'Data Analyst',
+          company: 'PT Maju',
+          locationRaw: 'Jakarta',
+          description: longDesc,
+          tags: ['SQL'],
+          postedAt: null,
+        },
+        {
+          source: 'glints',
+          sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/thin-2',
+          title: 'Junior Data Analyst',
+          company: 'PT Maju',
+          locationRaw: 'Jakarta',
+          description: 'Junior Data Analyst at PT Maju\nLocation: Jakarta',
+          tags: [],
+          postedAt: null,
+        },
+      ]);
 
-    const enriched = repos.getEnrichedUrls([
-      'https://glints.com/id/opportunities/jobs/data-analyst/full-1',
-      'https://glints.com/id/opportunities/jobs/data-analyst/thin-2',
-      'https://glints.com/id/opportunities/jobs/data-analyst/brand-new-3',
-    ]);
-    expect(enriched.has('https://glints.com/id/opportunities/jobs/data-analyst/full-1')).toBe(true);
-    expect(enriched.has('https://glints.com/id/opportunities/jobs/data-analyst/thin-2')).toBe(false);
-    expect(enriched.has('https://glints.com/id/opportunities/jobs/data-analyst/brand-new-3')).toBe(false);
+      const enriched = repos.getEnrichedUrls([
+        'https://glints.com/id/opportunities/jobs/data-analyst/full-1',
+        'https://glints.com/id/opportunities/jobs/data-analyst/thin-2',
+        'https://glints.com/id/opportunities/jobs/data-analyst/brand-new-3',
+      ]);
+      expect(enriched.has('https://glints.com/id/opportunities/jobs/data-analyst/full-1')).toBe(true);
+      expect(enriched.has('https://glints.com/id/opportunities/jobs/data-analyst/thin-2')).toBe(false);
+      expect(enriched.has('https://glints.com/id/opportunities/jobs/data-analyst/brand-new-3')).toBe(false);
 
-    // Re-upserting a short card summary must NOT overwrite the longer stored description
-    repos.upsertJobs([
-      {
-        source: 'glints',
-        sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/full-1',
-        title: 'Data Analyst',
-        company: 'PT Maju',
-        locationRaw: 'Jakarta',
-        description: 'Short card summary only',
-        tags: [],
-        postedAt: null,
-      },
-    ]);
+      // Re-upserting a short card summary must NOT overwrite the longer stored description
+      repos.upsertJobs([
+        {
+          source: 'glints',
+          sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/full-1',
+          title: 'Data Analyst',
+          company: 'PT Maju',
+          locationRaw: 'Jakarta',
+          description: 'Short card summary only',
+          tags: [],
+          postedAt: null,
+        },
+      ]);
 
-    const stored = repos.queryJobs({ q: 'Data Analyst' }).find((j) => j.title === 'Data Analyst');
-    expect(stored?.description).toBe(longDesc);
+      const stored = repos.queryJobs({ q: 'Data Analyst' }).find((j) => j.title === 'Data Analyst');
+      expect(stored?.description).toBe(longDesc);
 
-    // Re-upserting a longer description DOES backfill a thin row
-    repos.upsertJobs([
-      {
-        source: 'glints',
-        sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/thin-2',
-        title: 'Junior Data Analyst',
-        company: 'PT Maju',
-        locationRaw: 'Jakarta',
-        description: longDesc,
-        tags: ['SQL'],
-        postedAt: null,
-      },
-    ]);
-    const backfilled = repos.queryJobs({ q: 'Junior Data Analyst' }).find((j) => j.title === 'Junior Data Analyst');
-    expect(backfilled?.description).toBe(longDesc);
+      // Re-upserting a longer description DOES backfill a thin row
+      repos.upsertJobs([
+        {
+          source: 'glints',
+          sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/thin-2',
+          title: 'Junior Data Analyst',
+          company: 'PT Maju',
+          locationRaw: 'Jakarta',
+          description: longDesc,
+          tags: ['SQL'],
+          postedAt: null,
+        },
+      ]);
+      const backfilled = repos.queryJobs({ q: 'Junior Data Analyst' }).find((j) => j.title === 'Junior Data Analyst');
+      expect(backfilled?.description).toBe(longDesc);
+    } finally {
+      db.close();
+    }
   });
 
   it('migrates Phase 1 settings cleanly with defaults and auto-enables only newly introduced sources once', () => {
     const db = createDatabase(':memory:');
-    // Simulate a Phase 1 settings row where the user disabled jobstreet
-    const phase1Settings = {
-      browser: 'chrome',
-      browserExecutablePath: '',
-      headless: true,
-      enabledSources: ['glints', 'kalibrr', 'dealls', 'remotive', 'remoteok', 'jobicy', 'wwr'],
-      watchlistKeywords: ['data analyst'],
-    };
-    db.prepare('UPDATE settings SET value_json = ? WHERE key = ?').run(JSON.stringify(phase1Settings), 'app_settings');
+    try {
+      // Simulate a Phase 1 settings row where the user disabled jobstreet
+      const phase1Settings = {
+        browser: 'chrome',
+        browserExecutablePath: '',
+        headless: true,
+        enabledSources: ['glints', 'kalibrr', 'dealls', 'remotive', 'remoteok', 'jobicy', 'wwr'],
+        watchlistKeywords: ['data analyst'],
+      };
+      db.prepare('UPDATE settings SET value_json = ? WHERE key = ?').run(JSON.stringify(phase1Settings), 'app_settings');
 
-    const repos = createRepositories(db);
-    const migrated = repos.getSettings();
+      const repos = createRepositories(db);
+      const migrated = repos.getSettings();
 
-    expect(migrated.liveSearchMaxPages).toBe(2);
-    expect(migrated.updateDbMaxPages).toBe(3);
-    expect(migrated.linkedinRegions).toEqual(['indonesia', 'worldwide_remote']);
-    // Newly introduced Phase 2 sources are auto-enabled
-    expect(migrated.enabledSources).toContain('linkedin');
-    expect(migrated.enabledSources).toContain('himalayas');
-    expect(migrated.enabledSources).toContain('techinasia');
-    expect(migrated.enabledSources).toContain('kitalulus');
-    // Previously disabled Phase 1 source stays disabled
-    expect(migrated.enabledSources).not.toContain('jobstreet');
+      expect(migrated.liveSearchMaxPages).toBe(2);
+      expect(migrated.updateDbMaxPages).toBe(3);
+      expect(migrated.linkedinRegions).toEqual(['indonesia', 'worldwide_remote']);
+      // Newly introduced Phase 2 sources are auto-enabled
+      expect(migrated.enabledSources).toContain('linkedin');
+      expect(migrated.enabledSources).toContain('himalayas');
+      expect(migrated.enabledSources).toContain('techinasia');
+      expect(migrated.enabledSources).toContain('kitalulus');
+      // Previously disabled Phase 1 source stays disabled
+      expect(migrated.enabledSources).not.toContain('jobstreet');
 
-    // Disabling linkedin afterwards persists and is not re-enabled on next read
-    repos.updateSettings({ enabledSources: migrated.enabledSources.filter((s) => s !== 'linkedin') });
-    expect(repos.getSettings().enabledSources).not.toContain('linkedin');
+      // Disabling linkedin afterwards persists and is not re-enabled on next read
+      repos.updateSettings({ enabledSources: migrated.enabledSources.filter((s) => s !== 'linkedin') });
+      expect(repos.getSettings().enabledSources).not.toContain('linkedin');
+
+      // updateSettings filters unknown source IDs and deduplicates enabledSources
+      const sanitized = repos.updateSettings({
+        enabledSources: ['glints', 'glints', 'nonexistent' as unknown as RawJob['source']],
+      });
+      expect(sanitized.enabledSources).toEqual(['glints']);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('preserves original legitScore and signals when re-upserting a job with null postedAt, no salary, and short description', () => {
+    const db = createDatabase(':memory:');
+    try {
+      const repos = createRepositories(db);
+      const fullDesc = 'Lead SQL analytics, reporting pipelines, and executive dashboards. '.repeat(8);
+      const postedAt = new Date().toISOString();
+
+      repos.upsertJobs([
+        {
+          source: 'glints',
+          sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/full-signals',
+          title: 'Data Analyst',
+          company: 'PT Maju Jaya',
+          locationRaw: 'Jakarta',
+          salaryMin: 12_000_000,
+          salaryMax: 18_000_000,
+          salaryCurrency: 'IDR',
+          description: fullDesc,
+          tags: ['SQL'],
+          postedAt,
+        },
+      ]);
+
+      const initial = repos.queryJobs({ q: 'Data Analyst' })[0]!;
+      const initialSignalCodes = initial.legitSignals.map((s) => s.code);
+      expect(initial.legitScore).toBe(100);
+      expect(initialSignalCodes).toEqual(
+        expect.arrayContaining(['fresh_posting', 'salary_disclosed', 'detailed_description'])
+      );
+
+      // Re-scrape returns thin card summary without postedAt or salary
+      repos.upsertJobs([
+        {
+          source: 'glints',
+          sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/full-signals',
+          title: 'Data Analyst',
+          company: 'PT Maju Jaya',
+          locationRaw: 'Jakarta',
+          description: 'Data Analyst at PT Maju Jaya',
+          tags: [],
+          postedAt: null,
+        },
+      ]);
+
+      const reupserted = repos.getJobById(initial.id)!;
+      expect(reupserted.legitScore).toBe(initial.legitScore);
+      expect(reupserted.legitSignals.map((s) => s.code)).toEqual(
+        expect.arrayContaining(['fresh_posting', 'salary_disclosed', 'detailed_description'])
+      );
+      expect(reupserted.postedAt).toBe(postedAt);
+      expect(reupserted.salaryMin).toBe(12_000_000);
+      expect(reupserted.description).toBe(fullDesc);
+    } finally {
+      db.close();
+    }
   });
 });

@@ -16,6 +16,11 @@ import {
 const SKIP_TEXT_PATTERN =
   /^(dipromosikan|hari ini|kemarin|minimal\s|dapat dinegosiasikan|rp[\s\u00a0]*\d|\d+\s*(?:hari|jam|minggu|bulan)\s*lalu|\d+\s+[a-z]{3}\s+\d{4})$/i;
 
+const KITALULUS_LOCATION_TERMS =
+  'jakarta|bandung|surabaya|medan|semarang|makassar|yogyakarta|bali|tangerang|bekasi|depok|bogor|malang|batam|palembang|remote|wfh|hybrid|indonesia';
+const LOCATION_PREFIX_PATTERN = new RegExp(`^(?:${KITALULUS_LOCATION_TERMS})\\b`, 'i');
+const LOCATION_MATCH_PATTERN = new RegExp(`\\b(?:${KITALULUS_LOCATION_TERMS})\\b`, 'i');
+
 export function parseKitaLulusHtml(html: string): RawJob[] {
   const $ = cheerio.load(html);
   const jobs: RawJob[] = [];
@@ -24,7 +29,7 @@ export function parseKitaLulusHtml(html: string): RawJob[] {
   $('a[href*="/lowongan/detail/"]').each((_, el) => {
     const rawHref = $(el).attr('href');
     if (!rawHref) return;
-    const cleanHref = rawHref.split('?')[0] || rawHref;
+    const cleanHref = rawHref.split('#')[0]?.split('?')[0] || rawHref;
     const sourceUrl = cleanHref.startsWith('http') ? cleanHref : `https://www.kitalulus.com${cleanHref}`;
     if (seen.has(sourceUrl)) return;
     seen.add(sourceUrl);
@@ -39,16 +44,9 @@ export function parseKitaLulusHtml(html: string): RawJob[] {
       .filter((t) => t && t !== title);
 
     const company =
-      lines.find(
-        (t) =>
-          !SKIP_TEXT_PATTERN.test(t) &&
-          !/^(?:jakarta|bandung|surabaya|medan|semarang|makassar|yogyakarta|bali|tangerang|bekasi|depok|bogor|indonesia)/i.test(t)
-      ) || 'Unknown';
+      lines.find((t) => !SKIP_TEXT_PATTERN.test(t) && !LOCATION_PREFIX_PATTERN.test(t)) || 'Unknown';
 
-    const locationRaw =
-      lines.find((t) =>
-        /jakarta|bandung|surabaya|medan|semarang|makassar|yogyakarta|bali|tangerang|bekasi|depok|bogor|malang|batam|palembang|remote|wfh|hybrid|indonesia/i.test(t)
-      ) || 'Indonesia';
+    const locationRaw = lines.find((t) => LOCATION_MATCH_PATTERN.test(t)) || 'Indonesia';
 
     const salaryText = lines.find((t) => /rp\s*\d/i.test(t));
 
