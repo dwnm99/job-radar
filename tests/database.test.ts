@@ -86,7 +86,7 @@ describe('SQLite repositories', () => {
     const repos = createRepositories(db);
 
     const initial = repos.getSettings();
-    expect(initial.enabledSources).toHaveLength(8);
+    expect(initial.enabledSources).toHaveLength(14);
 
     const updated = repos.updateSettings({ browser: 'firefox', headless: false });
     expect(updated.browser).toBe('firefox');
@@ -207,5 +207,107 @@ describe('SQLite repositories', () => {
     expect(repos.queryJobs({ q: 'product' })).toHaveLength(0);
 
     db.close();
+  });
+
+  it('returns only URLs with descriptions >= 250 chars from getEnrichedUrls and preserves longer descriptions on upsert', () => {
+    const db = createDatabase(':memory:');
+    const repos = createRepositories(db);
+    const longDesc = 'Full detailed role description. '.repeat(15); // > 250 chars
+
+    repos.upsertJobs([
+      {
+        source: 'glints',
+        sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/full-1',
+        title: 'Data Analyst',
+        company: 'PT Maju',
+        locationRaw: 'Jakarta',
+        description: longDesc,
+        tags: ['SQL'],
+        postedAt: null,
+      },
+      {
+        source: 'glints',
+        sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/thin-2',
+        title: 'Junior Data Analyst',
+        company: 'PT Maju',
+        locationRaw: 'Jakarta',
+        description: 'Junior Data Analyst at PT Maju\nLocation: Jakarta',
+        tags: [],
+        postedAt: null,
+      },
+    ]);
+
+    const enriched = repos.getEnrichedUrls([
+      'https://glints.com/id/opportunities/jobs/data-analyst/full-1',
+      'https://glints.com/id/opportunities/jobs/data-analyst/thin-2',
+      'https://glints.com/id/opportunities/jobs/data-analyst/brand-new-3',
+    ]);
+    expect(enriched.has('https://glints.com/id/opportunities/jobs/data-analyst/full-1')).toBe(true);
+    expect(enriched.has('https://glints.com/id/opportunities/jobs/data-analyst/thin-2')).toBe(false);
+    expect(enriched.has('https://glints.com/id/opportunities/jobs/data-analyst/brand-new-3')).toBe(false);
+
+    // Re-upserting a short card summary must NOT overwrite the longer stored description
+    repos.upsertJobs([
+      {
+        source: 'glints',
+        sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/full-1',
+        title: 'Data Analyst',
+        company: 'PT Maju',
+        locationRaw: 'Jakarta',
+        description: 'Short card summary only',
+        tags: [],
+        postedAt: null,
+      },
+    ]);
+
+    const stored = repos.queryJobs({ q: 'Data Analyst' }).find((j) => j.title === 'Data Analyst');
+    expect(stored?.description).toBe(longDesc);
+
+    // Re-upserting a longer description DOES backfill a thin row
+    repos.upsertJobs([
+      {
+        source: 'glints',
+        sourceUrl: 'https://glints.com/id/opportunities/jobs/data-analyst/thin-2',
+        title: 'Junior Data Analyst',
+        company: 'PT Maju',
+        locationRaw: 'Jakarta',
+        description: longDesc,
+        tags: ['SQL'],
+        postedAt: null,
+      },
+    ]);
+    const backfilled = repos.queryJobs({ q: 'Junior Data Analyst' }).find((j) => j.title === 'Junior Data Analyst');
+    expect(backfilled?.description).toBe(longDesc);
+  });
+
+  it('migrates Phase 1 settings cleanly with defaults and auto-enables only newly introduced sources once', () => {
+    const db = createDatabase(':memory:');
+    // Simulate a Phase 1 settings row where the user disabled jobstreet
+    const phase1Settings = {
+      browser: 'chrome',
+      browserExecutablePath: '',
+      headless: true,
+      enabledSources: ['glints', 'kalibrr', 'dealls', 'remotive', 'remoteok', 'jobicy', 'wwr'],
+      watchlistKeywords: ['data analyst'],
+    };
+    db.prepare('UPDATE settings SET value_json = ? WHERE key = ?').run(JSON.stringify(phase1Settings), 'app_settings');
+
+    const repos = createRepositories(db);
+    const migrated = repos.getSettings();
+
+    expect(migrated.liveSearchMaxPages).toBe(2);
+    expect(migrated.updateDbMaxPages).toBe(3);
+    expect(migrated.linkedinRegions).toEqual(['indonesia', 'worldwide_remote']);
+    // Newly introduced Phase 2 sources are auto-enabled
+    expect(migrated.enabledSources).toContain('linkedin');
+    expect(migrated.enabledSources).toContain('himalayas');
+    expect(migrated.enabledSources).toContain('techinasia');
+    expect(migrated.enabledSources).toContain('kitalulus');
+    // Previously disabled Phase 1 source stays disabled
+    expect(migrated.enabledSources).not.toContain('jobstreet');
+
+    // Disabling linkedin afterwards persists and is not re-enabled on next read
+    repos.updateSettings({ enabledSources: migrated.enabledSources.filter((s) => s !== 'linkedin') });
+    expect(repos.getSettings().enabledSources).not.toContain('linkedin');
   });
 });

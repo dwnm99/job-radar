@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { ALL_SOURCES, DEFAULT_WATCHLIST, type AppSettings } from '../../shared/types.js';
+import { ALL_SOURCES, DEFAULT_LINKEDIN_REGIONS, DEFAULT_WATCHLIST, type AppSettings } from '../../shared/types.js';
 
 export function createDatabase(dbPath: string): DatabaseSync {
   if (dbPath !== ':memory:') {
@@ -44,6 +44,7 @@ export function createDatabase(dbPath: string): DatabaseSync {
     CREATE INDEX IF NOT EXISTS idx_jobs_work_mode ON jobs(work_mode);
     CREATE INDEX IF NOT EXISTS idx_jobs_legit_score ON jobs(legit_score);
     CREATE INDEX IF NOT EXISTS idx_jobs_scraped_at ON jobs(scraped_at);
+    CREATE INDEX IF NOT EXISTS idx_jobs_source_url ON jobs(source_url);
 
     CREATE TABLE IF NOT EXISTS saved_jobs (
       job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
@@ -116,6 +117,10 @@ export function createDatabase(dbPath: string): DatabaseSync {
     headless: true,
     enabledSources: [...ALL_SOURCES],
     watchlistKeywords: [...DEFAULT_WATCHLIST],
+    liveSearchMaxPages: 2,
+    updateDbMaxPages: 3,
+    linkedinRegions: [...DEFAULT_LINKEDIN_REGIONS],
+    knownSources: [...ALL_SOURCES],
   };
 
   const stmt = db.prepare('INSERT OR IGNORE INTO settings (key, value_json) VALUES (?, ?)');

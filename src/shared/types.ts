@@ -3,12 +3,18 @@ export type SourceId =
   | 'jobstreet'
   | 'kalibrr'
   | 'dealls'
+  | 'kitalulus'
+  | 'techinasia'
+  | 'linkedin'
+  | 'himalayas'
+  | 'arbeitnow'
+  | 'workingnomads'
   | 'remotive'
   | 'remoteok'
   | 'jobicy'
   | 'wwr';
 
-export const ALL_SOURCES: readonly SourceId[] = [
+export const PHASE_1_SOURCES: readonly SourceId[] = [
   'glints',
   'jobstreet',
   'kalibrr',
@@ -19,19 +25,51 @@ export const ALL_SOURCES: readonly SourceId[] = [
   'wwr',
 ] as const;
 
+export const ALL_SOURCES: readonly SourceId[] = [
+  'glints',
+  'jobstreet',
+  'kalibrr',
+  'dealls',
+  'kitalulus',
+  'techinasia',
+  'linkedin',
+  'himalayas',
+  'arbeitnow',
+  'workingnomads',
+  'remotive',
+  'remoteok',
+  'jobicy',
+  'wwr',
+] as const;
+
+export type SourceRegion = 'Indonesia' | 'Global Remote' | 'Multi-Region';
+
 export const SOURCE_META: Record<
   SourceId,
-  { label: string; kind: 'browser' | 'api'; region: 'Indonesia' | 'Global Remote' }
+  { label: string; kind: 'browser' | 'api'; region: SourceRegion }
 > = {
   glints: { label: 'Glints', kind: 'browser', region: 'Indonesia' },
   jobstreet: { label: 'JobStreet', kind: 'browser', region: 'Indonesia' },
   kalibrr: { label: 'Kalibrr', kind: 'browser', region: 'Indonesia' },
   dealls: { label: 'Dealls', kind: 'browser', region: 'Indonesia' },
+  kitalulus: { label: 'KitaLulus', kind: 'browser', region: 'Indonesia' },
+  techinasia: { label: 'Tech in Asia', kind: 'api', region: 'Multi-Region' },
+  linkedin: { label: 'LinkedIn', kind: 'api', region: 'Multi-Region' },
+  himalayas: { label: 'Himalayas', kind: 'api', region: 'Global Remote' },
+  arbeitnow: { label: 'Arbeitnow', kind: 'api', region: 'Global Remote' },
+  workingnomads: { label: 'Working Nomads', kind: 'api', region: 'Global Remote' },
   remotive: { label: 'Remotive', kind: 'api', region: 'Global Remote' },
   remoteok: { label: 'RemoteOK', kind: 'api', region: 'Global Remote' },
   jobicy: { label: 'Jobicy', kind: 'api', region: 'Global Remote' },
   wwr: { label: 'We Work Remotely', kind: 'api', region: 'Global Remote' },
 };
+
+export type LinkedInRegion = 'indonesia' | 'worldwide_remote';
+
+export const DEFAULT_LINKEDIN_REGIONS: readonly LinkedInRegion[] = [
+  'indonesia',
+  'worldwide_remote',
+] as const;
 
 export const DEFAULT_WATCHLIST: readonly string[] = [
   'software engineer',
@@ -136,6 +174,10 @@ export interface AppSettings {
   headless: boolean;
   enabledSources: SourceId[];
   watchlistKeywords: string[];
+  liveSearchMaxPages: number;
+  updateDbMaxPages: number;
+  linkedinRegions: LinkedInRegion[];
+  knownSources?: SourceId[];
 }
 
 export interface ResumeAnalysis {

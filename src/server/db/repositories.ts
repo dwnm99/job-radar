@@ -7,12 +7,17 @@ import {
   parseSalaryRange,
 } from '../../shared/normalize.js';
 import {
+  ALL_SOURCES,
+  DEFAULT_LINKEDIN_REGIONS,
+  DEFAULT_WATCHLIST,
+  PHASE_1_SOURCES,
   SOURCE_META,
   type AppSettings,
   type BlockedCompany,
   type JobRecord,
   type JobSearchFilters,
   type LegitSignal,
+  type LinkedInRegion,
   type RawJob,
   type SavedStatus,
   type ScrapeRun,
@@ -105,7 +110,7 @@ export function createRepositories(db: DatabaseSync) {
     const nowIso = new Date().toISOString();
     let inserted = 0;
 
-    const findStmt = db.prepare('SELECT id FROM jobs WHERE dedupe_hash = ?');
+    const findStmt = db.prepare('SELECT id, description FROM jobs WHERE dedupe_hash = ?');
     const insertStmt = db.prepare(`
       INSERT INTO jobs (
         id, dedupe_hash, source, source_url, title, company, company_normalized,
@@ -125,7 +130,7 @@ export function createRepositories(db: DatabaseSync) {
           salary_min = COALESCE(?, salary_min),
           salary_max = COALESCE(?, salary_max),
           salary_currency = COALESCE(?, salary_currency),
-          description = CASE WHEN length(trim(?)) > 0 THEN ? ELSE description END,
+          description = CASE WHEN length(trim(?)) > length(trim(description)) THEN ? ELSE description END,
           tags_json = CASE WHEN ? != '[]' THEN ? ELSE tags_json END,
           posted_at = COALESCE(?, posted_at),
           legit_score = ?,
@@ -162,17 +167,23 @@ export function createRepositories(db: DatabaseSync) {
         });
         const dedupeHash = createHash('sha256').update(dedupeKey).digest('hex');
 
+        const existing = findStmt.get(dedupeHash) as { id: string; description: string } | undefined;
+        const incomingDesc = (raw.description || '').trim();
+        const effectiveDesc =
+          existing && existing.description.trim().length > incomingDesc.length
+            ? existing.description
+            : raw.description || '';
+
         const legit = scoreJobLegitimacy({
           source: raw.source,
           sourceUrl: raw.sourceUrl,
           company: raw.company,
-          description: raw.description,
+          description: effectiveDesc,
           postedAt: raw.postedAt ?? null,
           salaryMin: parsedSalary.min,
           salaryMax: parsedSalary.max,
         });
 
-        const existing = findStmt.get(dedupeHash);
         if (existing) {
           const desc = raw.description || '';
           const tagsJson = JSON.stringify(raw.tags || []);
@@ -431,15 +442,80 @@ export function createRepositories(db: DatabaseSync) {
     }));
   }
 
+  const VALID_SOURCE_SET = new Set<string>(ALL_SOURCES);
+  const VALID_LI_REGION_SET = new Set<string>(DEFAULT_LINKEDIN_REGIONS);
+
+  function clampPages(value: unknown, fallback: number): number {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+    return Math.max(1, Math.min(5, Math.round(value)));
+  }
+
   function getSettings(): AppSettings {
     const row = db.prepare('SELECT value_json FROM settings WHERE key = ?').get('app_settings') as
       | { value_json: string }
       | undefined;
-    return JSON.parse(row!.value_json) as AppSettings;
+    const raw = (row ? JSON.parse(row.value_json) : {}) as Partial<AppSettings>;
+
+    const prevKnown = Array.isArray(raw.knownSources)
+      ? raw.knownSources.filter((s): s is SourceId => VALID_SOURCE_SET.has(s))
+      : [...PHASE_1_SOURCES];
+    const prevKnownSet = new Set<SourceId>(prevKnown);
+
+    const existingEnabled = Array.isArray(raw.enabledSources)
+      ? raw.enabledSources.filter((s): s is SourceId => VALID_SOURCE_SET.has(s))
+      : [...ALL_SOURCES];
+
+    const newlyIntroduced = ALL_SOURCES.filter((s) => !prevKnownSet.has(s));
+    const enabledSources = Array.from(new Set<SourceId>([...existingEnabled, ...newlyIntroduced]));
+
+    const rawRegions = Array.isArray(raw.linkedinRegions)
+      ? raw.linkedinRegions.filter((r): r is LinkedInRegion => VALID_LI_REGION_SET.has(r))
+      : [];
+    const linkedinRegions: LinkedInRegion[] =
+      rawRegions.length > 0 ? Array.from(new Set(rawRegions)) : [...DEFAULT_LINKEDIN_REGIONS];
+
+    const normalized: AppSettings = {
+      browser: raw.browser === 'firefox' ? 'firefox' : 'chrome',
+      browserExecutablePath: typeof raw.browserExecutablePath === 'string' ? raw.browserExecutablePath : '',
+      headless: typeof raw.headless === 'boolean' ? raw.headless : true,
+      enabledSources,
+      watchlistKeywords: Array.isArray(raw.watchlistKeywords) ? raw.watchlistKeywords : [...DEFAULT_WATCHLIST],
+      liveSearchMaxPages: clampPages(raw.liveSearchMaxPages, 2),
+      updateDbMaxPages: clampPages(raw.updateDbMaxPages, 3),
+      linkedinRegions,
+      knownSources: [...ALL_SOURCES],
+    };
+
+    const needsMigrationPersist =
+      newlyIntroduced.length > 0 ||
+      !Array.isArray(raw.knownSources) ||
+      raw.liveSearchMaxPages === undefined ||
+      raw.updateDbMaxPages === undefined ||
+      !Array.isArray(raw.linkedinRegions);
+
+    if (needsMigrationPersist) {
+      db.prepare('INSERT OR REPLACE INTO settings (key, value_json) VALUES (?, ?)').run(
+        'app_settings',
+        JSON.stringify(normalized)
+      );
+    }
+
+    return normalized;
   }
 
   function updateSettings(patch: Partial<AppSettings>): AppSettings {
-    const merged: AppSettings = { ...getSettings(), ...patch };
+    const current = getSettings();
+    const merged: AppSettings = {
+      ...current,
+      ...patch,
+      liveSearchMaxPages: clampPages(patch.liveSearchMaxPages ?? current.liveSearchMaxPages, 2),
+      updateDbMaxPages: clampPages(patch.updateDbMaxPages ?? current.updateDbMaxPages, 3),
+      linkedinRegions:
+        patch.linkedinRegions && patch.linkedinRegions.length > 0
+          ? Array.from(new Set(patch.linkedinRegions))
+          : current.linkedinRegions,
+      knownSources: [...ALL_SOURCES],
+    };
     db.prepare('UPDATE settings SET value_json = ? WHERE key = ?').run(JSON.stringify(merged), 'app_settings');
     return merged;
   }
@@ -516,6 +592,27 @@ export function createRepositories(db: DatabaseSync) {
     }));
   }
 
+  function getEnrichedUrls(urls: string[]): Set<string> {
+    const unique = Array.from(new Set(urls.map((u) => u.trim()).filter(Boolean)));
+    const enriched = new Set<string>();
+    if (unique.length === 0) return enriched;
+
+    const chunkSize = 200;
+    for (let i = 0; i < unique.length; i += chunkSize) {
+      const chunk = unique.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const rows = db
+        .prepare(
+          `SELECT source_url FROM jobs WHERE source_url IN (${placeholders}) AND length(trim(description)) >= 250`
+        )
+        .all(...chunk) as Array<{ source_url: string }>;
+      for (const row of rows) {
+        enriched.add(row.source_url);
+      }
+    }
+    return enriched;
+  }
+
   function clearUnsavedJobs(): number {
     const res = db.prepare('DELETE FROM jobs WHERE id NOT IN (SELECT job_id FROM saved_jobs)').run();
     return Number(res.changes ?? 0);
@@ -525,6 +622,7 @@ export function createRepositories(db: DatabaseSync) {
     upsertJobs,
     queryJobs,
     getJobById,
+    getEnrichedUrls,
     clearUnsavedJobs,
     saveJob,
     unsaveJob,
