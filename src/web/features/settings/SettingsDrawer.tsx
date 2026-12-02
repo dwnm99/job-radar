@@ -1,6 +1,34 @@
 import { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
-import { ALL_SOURCES, SOURCE_META, type AppSettings, type SourceId } from '../../../shared/types.js';
+import {
+  SOURCE_META,
+  type AppSettings,
+  type LinkedInRegion,
+  type SourceId,
+} from '../../../shared/types.js';
+
+const SOURCE_GROUPS: { title: string; sources: readonly SourceId[] }[] = [
+  {
+    title: 'Indonesia & SEA',
+    sources: ['glints', 'jobstreet', 'kalibrr', 'dealls', 'kitalulus', 'techinasia'],
+  },
+  {
+    title: 'Global & Multi-Region',
+    sources: ['linkedin', 'himalayas', 'arbeitnow', 'workingnomads', 'remotive', 'remoteok', 'jobicy', 'wwr'],
+  },
+];
+
+const LINKEDIN_REGION_OPTIONS: { id: LinkedInRegion; label: string }[] = [
+  { id: 'indonesia', label: 'Indonesia (on-site, hybrid, remote ID)' },
+  { id: 'worldwide_remote', label: 'Worldwide (Remote only)' },
+];
+
+function clampPages(raw: string, fallback: number): number {
+  const safeFallback = Math.min(5, Math.max(1, Math.trunc(fallback) || 1));
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return safeFallback;
+  return Math.min(5, Math.max(1, parsed));
+}
 
 interface SettingsDrawerProps {
   open: boolean;
@@ -23,11 +51,15 @@ export function SettingsDrawer({
 }: SettingsDrawerProps) {
   const [draft, setDraft] = useState<AppSettings | null>(settings);
   const [watchlistText, setWatchlistText] = useState('');
+  const [livePagesText, setLivePagesText] = useState('1');
+  const [updatePagesText, setUpdatePagesText] = useState('2');
 
   useEffect(() => {
     if (settings) {
       setDraft(settings);
       setWatchlistText(settings.watchlistKeywords.join('\n'));
+      setLivePagesText(String(clampPages(String(settings.liveSearchMaxPages ?? 1), 1)));
+      setUpdatePagesText(String(clampPages(String(settings.updateDbMaxPages ?? 2), 2)));
     }
   }, [settings, open]);
 
@@ -40,12 +72,29 @@ export function SettingsDrawer({
     setDraft({ ...draft, enabledSources: enabled });
   };
 
+  const toggleLinkedInRegion = (region: LinkedInRegion) => {
+    const current = draft.linkedinRegions ?? [];
+    if (current.includes(region)) {
+      if (current.length <= 1) return;
+      setDraft({ ...draft, linkedinRegions: current.filter((r) => r !== region) });
+    } else {
+      setDraft({ ...draft, linkedinRegions: [...current, region] });
+    }
+  };
+
   const handleSave = async () => {
     const watchlistKeywords = watchlistText
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean);
-    await onSave({ ...draft, watchlistKeywords });
+    const liveSearchMaxPages = clampPages(livePagesText, draft.liveSearchMaxPages ?? 1);
+    const updateDbMaxPages = clampPages(updatePagesText, draft.updateDbMaxPages ?? 2);
+    await onSave({
+      ...draft,
+      liveSearchMaxPages,
+      updateDbMaxPages,
+      watchlistKeywords,
+    });
     onClose();
   };
 
@@ -102,22 +151,101 @@ export function SettingsDrawer({
           </label>
         </section>
 
+        <section className="space-y-2 text-sm">
+          <div className="font-semibold">Scrape Depth</div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Maximum pages to fetch per source (1–5). Higher values return more jobs but take longer.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="space-y-1">
+              <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Live Search Max Pages
+              </span>
+              <input
+                type="number"
+                min={1}
+                max={5}
+                value={livePagesText}
+                onChange={(e) => setLivePagesText(e.target.value)}
+                onBlur={() =>
+                  setLivePagesText(String(clampPages(livePagesText, draft.liveSearchMaxPages ?? 1)))
+                }
+                className="w-full rounded border px-2.5 py-1.5 text-sm"
+                style={{ borderColor: 'var(--border-default)' }}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Update DB Max Pages
+              </span>
+              <input
+                type="number"
+                min={1}
+                max={5}
+                value={updatePagesText}
+                onChange={(e) => setUpdatePagesText(e.target.value)}
+                onBlur={() =>
+                  setUpdatePagesText(String(clampPages(updatePagesText, draft.updateDbMaxPages ?? 2)))
+                }
+                className="w-full rounded border px-2.5 py-1.5 text-sm"
+                style={{ borderColor: 'var(--border-default)' }}
+              />
+            </label>
+          </div>
+        </section>
+
         <section className="space-y-1.5 text-sm">
-          <div className="font-semibold">Enabled Job Sources</div>
-          {ALL_SOURCES.map((src) => (
-            <label key={src} className="flex items-center justify-between cursor-pointer">
-              <span className="flex items-center gap-2">
+          <div className="font-semibold">LinkedIn Search Regions</div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            At least one region must remain enabled when LinkedIn is active.
+          </p>
+          {LINKEDIN_REGION_OPTIONS.map((opt) => {
+            const regions = draft.linkedinRegions ?? [];
+            const checked = regions.includes(opt.id);
+            const isLastRemaining = checked && regions.length <= 1;
+            return (
+              <label
+                key={opt.id}
+                className={`flex items-center gap-2 ${isLastRemaining ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+              >
                 <input
                   type="checkbox"
-                  checked={draft.enabledSources.includes(src)}
-                  onChange={() => toggleSource(src)}
+                  checked={checked}
+                  disabled={isLastRemaining}
+                  onChange={() => toggleLinkedInRegion(opt.id)}
                 />
-                <span>{SOURCE_META[src].label}</span>
-              </span>
-              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                {SOURCE_META[src].kind === 'api' ? 'Fast API/RSS' : 'Local Browser'}
-              </span>
-            </label>
+                <span>{opt.label}</span>
+              </label>
+            );
+          })}
+        </section>
+
+        <section className="space-y-3 text-sm">
+          <div className="font-semibold">Enabled Job Sources</div>
+          {SOURCE_GROUPS.map((group) => (
+            <div key={group.title} className="space-y-1.5">
+              <div
+                className="text-xs font-medium uppercase tracking-wide"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {group.title}
+              </div>
+              {group.sources.map((src) => (
+                <label key={src} className="flex items-center justify-between cursor-pointer">
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={draft.enabledSources.includes(src)}
+                      onChange={() => toggleSource(src)}
+                    />
+                    <span>{SOURCE_META[src].label}</span>
+                  </span>
+                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    {SOURCE_META[src].kind === 'api' ? 'Fast API/HTTP' : 'Local Browser'}
+                  </span>
+                </label>
+              ))}
+            </div>
           ))}
         </section>
 

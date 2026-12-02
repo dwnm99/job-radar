@@ -45,5 +45,6 @@ npm run build
 
 ## Roadmap
 
-- **Phase 1 (Current):** Local-first dashboard, SQLite storage, 4 global remote API/RSS adapters (Remotive, RemoteOK, Jobicy, We Work Remotely), 4 Indonesian local-browser adapters (Glints, JobStreet, Kalibrr, Dealls), rule-based legitimacy scoring & red-flag detector, stateless drop-a-resume matching, bookmarks, and company blocklist.
-- **Phase 2 (Planned):** LinkedIn public listings, Greenhouse/Lever company career pages, optional scheduled background refresh, and optional LLM gap analysis.
+- **Phase 1 (Completed):** Local-first dashboard, SQLite storage, 4 global remote API/RSS adapters (Remotive, RemoteOK, Jobicy, We Work Remotely), 4 Indonesian local-browser adapters (Glints, JobStreet, Kalibrr, Dealls), rule-based legitimacy scoring & red-flag detector, stateless drop-a-resume matching, bookmarks, and company blocklist.
+- **Phase 2 (Current):** 14 job sources (adding LinkedIn, Tech in Asia, KitaLulus, Himalayas, Arbeitnow, and Working Nomads), configurable multi-page scraping depth (`1–5` pages), LinkedIn regional search toggles, shared Playwright browser session across scrapers, SQLite detail-enrichment cache, and Indonesian scraper parser fixes.
+- **Phase 3 (Planned):** Greenhouse/Lever company career pages, optional scheduled background refresh, and optional LLM gap analysis.

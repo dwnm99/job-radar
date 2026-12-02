@@ -137,21 +137,27 @@ export function FilterRail({ filters, onChange, onReset }: FilterRailProps) {
 
       <section className="space-y-1.5">
         <div className="font-medium text-xs" style={{ color: 'var(--text-secondary)' }}>Sources</div>
-        {ALL_SOURCES.map((src) => (
-          <label key={src} className="flex items-center justify-between gap-2 cursor-pointer">
-            <span className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={filters.sources?.includes(src) ?? false}
-                onChange={() => toggleSource(src)}
-              />
-              <span>{SOURCE_META[src].label}</span>
-            </span>
-            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              {SOURCE_META[src].region === 'Indonesia' ? 'ID' : 'Global'}
-            </span>
-          </label>
-        ))}
+        <div className="max-h-56 overflow-y-auto pr-1 space-y-1.5">
+          {ALL_SOURCES.map((src) => {
+            const region = SOURCE_META[src].region;
+            const regionBadge = region === 'Indonesia' ? 'ID' : region === 'Multi-Region' ? 'Multi' : 'Global';
+            return (
+              <label key={src} className="flex items-center justify-between gap-2 cursor-pointer">
+                <span className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={filters.sources?.includes(src) ?? false}
+                    onChange={() => toggleSource(src)}
+                  />
+                  <span>{SOURCE_META[src].label}</span>
+                </span>
+                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  {regionBadge}
+                </span>
+              </label>
+            );
+          })}
+        </div>
       </section>
     </aside>
   );

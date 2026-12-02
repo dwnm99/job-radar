@@ -126,7 +126,8 @@ export function App() {
     setErrorBanner(null);
     try {
       const q = overrideQuery ?? (queryInput.trim() || activeRoles[0] || '');
-      const run = await api.scrapeLive({ query: q, location: filters.city || filters.country });
+      const activeLocation = filters.city?.trim() || filters.country?.trim() || undefined;
+      const run = await api.scrapeLive({ query: q, location: activeLocation });
       setScrapeRun(run);
     } catch (err) {
       setErrorBanner((err as Error).message);
