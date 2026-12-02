@@ -4,14 +4,14 @@ import { createRepositories, type Repositories } from '../src/server/db/reposito
 import { ScrapeCoordinator } from '../src/server/services/scrape-coordinator.js';
 import { createApp } from '../src/server/app.js';
 import type { JobSourceAdapter } from '../src/server/scrapers/types.js';
-import type { ScrapeRun, SourceId } from '../src/shared/types.js';
+import { ALL_SOURCES, SOURCE_META, type ScrapeRun, type SourceId } from '../src/shared/types.js';
 
 function makeStubRegistry(
   overrides: Partial<Record<SourceId, JobSourceAdapter['search']>> = {}
 ): Record<SourceId, JobSourceAdapter> {
   const stub = (id: SourceId): JobSourceAdapter => ({
     id,
-    kind: id === 'glints' || id === 'jobstreet' || id === 'kalibrr' || id === 'dealls' ? 'browser' : 'api',
+    kind: SOURCE_META[id].kind,
     async search(query, ctx) {
       if (overrides[id]) {
         return overrides[id]!(query, ctx);
@@ -39,16 +39,11 @@ function makeStubRegistry(
     },
   });
 
-  return {
-    glints: stub('glints'),
-    jobstreet: stub('jobstreet'),
-    kalibrr: stub('kalibrr'),
-    dealls: stub('dealls'),
-    remotive: stub('remotive'),
-    remoteok: stub('remoteok'),
-    jobicy: stub('jobicy'),
-    wwr: stub('wwr'),
-  };
+  const reg = {} as Record<SourceId, JobSourceAdapter>;
+  for (const id of ALL_SOURCES) {
+    reg[id] = stub(id);
+  }
+  return reg;
 }
 
 function waitForRunCompletion(
