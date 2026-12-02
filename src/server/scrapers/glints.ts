@@ -1,6 +1,10 @@
 import * as cheerio from 'cheerio';
 import type { RawJob, WorkMode } from '../../shared/types.js';
-import { detectChallengePage, enrichJobsFromDetailPages, withBrowserContext } from './browser.js';
+import {
+  enrichJobsFromDetailPages,
+  scrapePaginatedBrowserPages,
+  withBrowserContext,
+} from './browser.js';
 import {
   extractJsonLdJobDescription,
   stripHtml,
@@ -169,7 +173,7 @@ export function parseGlintsHtml(html: string): RawJob[] {
       const linkEl = $(card).find('a[href*="/opportunities/jobs/"]').first();
       const href = linkEl.attr('href');
       if (!href) return;
-      const cleanHref = href.split('?')[0] || href;
+      const cleanHref = href.split('#')[0]?.split('?')[0] || href;
       const sourceUrl = cleanHref.startsWith('http') ? cleanHref : `https://glints.com${cleanHref}`;
       if (seen.has(sourceUrl)) return;
       seen.add(sourceUrl);
@@ -207,35 +211,51 @@ export const glintsAdapter: JobSourceAdapter = {
   kind: 'browser',
   async search(query, ctx) {
     try {
-      const url = new URL('https://glints.com/id/opportunities/jobs/explore');
-      if (query.query.trim()) url.searchParams.set('keyword', query.query.trim());
-      url.searchParams.set('country', 'ID');
-      url.searchParams.set('locationName', query.location?.trim() || 'All Cities/Provinces');
+      const baseUrl = new URL('https://glints.com/id/opportunities/jobs/explore');
+      if (query.query.trim()) baseUrl.searchParams.set('keyword', query.query.trim());
+      baseUrl.searchParams.set('country', 'ID');
+      baseUrl.searchParams.set('locationName', query.location?.trim() || 'All Cities/Provinces');
 
-      return await withBrowserContext(ctx.settings, ctx.signal, async (context) => {
-        const searchPage = await context.newPage();
-        let html: string;
-        let title: string;
-        try {
-          await searchPage.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: 35_000 });
-          await searchPage.waitForSelector('a[href*="/opportunities/jobs/"]', { timeout: 10_000 }).catch(() => {});
-          title = await searchPage.title();
-          html = await searchPage.content();
-        } finally {
-          await searchPage.close().catch(() => {});
-        }
+      return await withBrowserContext(
+        ctx.settings,
+        ctx.signal,
+        async (context) => {
+          const { blockedMessage, jobs } = await scrapePaginatedBrowserPages(context, ctx.signal, {
+            maxPages: query.maxPages,
+            maxResults: query.maxResults,
+            waitSelector: 'a[href*="/opportunities/jobs/"]',
+            buildUrl: (pageNum) => {
+              const pageUrl = new URL(baseUrl.toString());
+              if (pageNum > 1) pageUrl.searchParams.set('page', String(pageNum));
+              return pageUrl.toString();
+            },
+            parseHtml: parseGlintsHtml,
+          });
+          if (blockedMessage) {
+            return { source: 'glints', status: 'blocked', jobs: [], message: blockedMessage };
+          }
 
-        const challenge = detectChallengePage(html, title);
-        if (challenge) return { source: 'glints', status: 'blocked', jobs: [], message: challenge };
+          const skipUrls = ctx.getEnrichedUrls?.(jobs.map((j) => j.sourceUrl)) ?? new Set<string>();
+          await enrichJobsFromDetailPages(
+            context,
+            jobs,
+            ctx.signal,
+            (detailHtml) => {
+              const description = parseGlintsDetailHtml(detailHtml);
+              return description ? { description } : null;
+            },
+            {
+              skipUrls,
+              maxToEnrich: 60,
+              waitSelector:
+                '[class*="JobDescriptionContainer"], [class*="DescriptionContainer"], [data-testid*="description"]',
+            }
+          );
 
-        const jobs = parseGlintsHtml(html).slice(0, query.maxResults ?? 20);
-        await enrichJobsFromDetailPages(context, jobs, ctx.signal, (detailHtml) => {
-          const description = parseGlintsDetailHtml(detailHtml);
-          return description ? { description } : null;
-        });
-
-        return { source: 'glints', status: 'ok', jobs };
-      });
+          return { source: 'glints', status: 'ok', jobs };
+        },
+        ctx.sharedBrowser
+      );
     } catch (err) {
       return { source: 'glints', status: 'error', jobs: [], message: (err as Error).message };
     }

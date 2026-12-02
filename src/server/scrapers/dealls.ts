@@ -2,7 +2,9 @@ import * as cheerio from 'cheerio';
 import type { RawJob } from '../../shared/types.js';
 import { detectChallengePage, enrichJobsFromDetailPages, withBrowserContext } from './browser.js';
 import {
+  enrichJobsViaHttp,
   extractJsonLdJobPosting,
+  politeDelay,
   stripHtml,
   toIsoOrNull,
   type JobDetailEnrichment,
@@ -31,7 +33,7 @@ export function parseDeallsHtml(html: string): RawJob[] {
   $('a[href*="/loker/"]').each((_, el) => {
     const href = $(el).attr('href');
     if (!href || !href.includes('~')) return;
-    const cleanHref = href.split('?')[0] || href;
+    const cleanHref = href.split('#')[0]?.split('?')[0] || href;
     const sourceUrl = cleanHref.startsWith('http') ? cleanHref : `https://dealls.com${cleanHref}`;
     if (seen.has(sourceUrl)) return;
     seen.add(sourceUrl);
@@ -149,28 +151,85 @@ export const deallsAdapter: JobSourceAdapter = {
     try {
       const url = new URL('https://dealls.com/');
       if (query.query.trim()) url.searchParams.set('searchJob', query.query.trim());
+      const maxPages = Math.max(1, query.maxPages ?? 1);
 
-      return await withBrowserContext(ctx.settings, ctx.signal, async (context) => {
-        const searchPage = await context.newPage();
-        let html: string;
-        let title: string;
-        try {
-          await searchPage.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: 35_000 });
-          await searchPage.waitForSelector('a[href*="/loker/"][href*="~"]', { timeout: 12_000 }).catch(() => {});
-          title = await searchPage.title();
-          html = await searchPage.content();
-        } finally {
-          await searchPage.close().catch(() => {});
-        }
+      return await withBrowserContext(
+        ctx.settings,
+        ctx.signal,
+        async (context) => {
+          const searchPage = await context.newPage();
+          let html: string;
+          let title: string;
+          try {
+            await searchPage.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: 35_000 });
+            await searchPage.waitForSelector('a[href*="/loker/"][href*="~"]', { timeout: 12_000 }).catch(() => {});
+            title = await searchPage.title();
+            html = await searchPage.content();
 
-        const challenge = detectChallengePage(html, title);
-        if (challenge) return { source: 'dealls', status: 'blocked', jobs: [], message: challenge };
+            const challenge = detectChallengePage(html, title);
+            if (challenge) {
+              return { source: 'dealls', status: 'blocked', jobs: [], message: challenge };
+            }
 
-        const jobs = parseDeallsHtml(html).slice(0, query.maxResults ?? 20);
-        await enrichJobsFromDetailPages(context, jobs, ctx.signal, parseDeallsDetailHtml);
+            if (maxPages > 1 && !ctx.signal.aborted) {
+              let prevCount = await searchPage.locator('a[href*="/loker/"][href*="~"]').count();
+              for (let pageNum = 2; pageNum <= maxPages; pageNum++) {
+                if (ctx.signal.aborted) break;
+                await searchPage.evaluate(() => {
+                  window.scrollTo(0, document.body.scrollHeight);
+                });
+                const loadMoreBtn = searchPage
+                  .locator('button:has-text("Muat Lebih Banyak"), button:has-text("Load More")')
+                  .first();
+                if (await loadMoreBtn.isVisible().catch(() => false)) {
+                  await loadMoreBtn.click().catch(() => {});
+                }
+                await politeDelay(1500, ctx.signal);
+                if (ctx.signal.aborted) break;
 
-        return { source: 'dealls', status: 'ok', jobs };
-      });
+                const nextTitle = await searchPage.title();
+                const nextHtml = await searchPage.content();
+                if (detectChallengePage(nextHtml, nextTitle)) break;
+
+                html = nextHtml;
+                const nextCount = await searchPage.locator('a[href*="/loker/"][href*="~"]').count();
+                if (nextCount <= prevCount) break;
+                prevCount = nextCount;
+                if (typeof query.maxResults === 'number' && query.maxResults > 0 && nextCount >= query.maxResults) {
+                  break;
+                }
+              }
+            }
+          } finally {
+            await searchPage.close().catch(() => {});
+          }
+
+          const parsed = parseDeallsHtml(html);
+          const jobs =
+            typeof query.maxResults === 'number' && query.maxResults > 0
+              ? parsed.slice(0, query.maxResults)
+              : parsed;
+
+          const skipUrls = ctx.getEnrichedUrls?.(jobs.map((j) => j.sourceUrl)) ?? new Set<string>();
+          const fallbackJobs = await enrichJobsViaHttp(jobs, ctx.signal, parseDeallsDetailHtml, {
+            skipUrls,
+            maxToEnrich: 60,
+            concurrency: 3,
+            delayMs: 250,
+          });
+          if (fallbackJobs.length > 0 && !ctx.signal.aborted) {
+            // Include visible main/h1 alongside script#__NEXT_DATA__ because Playwright's waitForSelector defaults to visible
+            await enrichJobsFromDetailPages(context, fallbackJobs, ctx.signal, parseDeallsDetailHtml, {
+              skipUrls,
+              maxToEnrich: 30,
+              waitSelector: 'main, h1, script#__NEXT_DATA__',
+            });
+          }
+
+          return { source: 'dealls', status: 'ok', jobs };
+        },
+        ctx.sharedBrowser
+      );
     } catch (err) {
       return { source: 'dealls', status: 'error', jobs: [], message: (err as Error).message };
     }

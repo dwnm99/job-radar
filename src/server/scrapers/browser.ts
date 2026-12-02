@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { chromium, firefox, type Browser, type BrowserContext, type Page } from 'playwright-core';
 import type { AppSettings, RawJob } from '../../shared/types.js';
-import { DEFAULT_USER_AGENT, type JobDetailEnrichment } from './types.js';
+import { DEFAULT_USER_AGENT, politeDelay, type JobDetailEnrichment } from './types.js';
 
 const CHROME_CANDIDATES = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -208,4 +208,80 @@ export async function enrichJobsFromDetailPages(
     }
   });
   await Promise.all(workers);
+}
+
+export interface PaginatedBrowserScrapeOptions {
+  maxPages?: number;
+  maxResults?: number;
+  waitSelector: string;
+  delayMs?: number;
+  buildUrl: (pageNum: number) => string;
+  parseHtml: (html: string) => RawJob[];
+}
+
+/**
+ * Collects deduplicated jobs across `1..maxPages` Playwright pages, stopping early on
+ * abort, empty pages, or page 2+ challenge/navigation errors without discarding page 1+.
+ */
+export async function scrapePaginatedBrowserPages(
+  context: BrowserContext,
+  signal: AbortSignal,
+  options: PaginatedBrowserScrapeOptions
+): Promise<{ blockedMessage?: string; jobs: RawJob[] }> {
+  const maxPages = Math.max(1, options.maxPages ?? 1);
+  const delayMs = options.delayMs ?? 800;
+  const maxResults =
+    typeof options.maxResults === 'number' && options.maxResults > 0 ? options.maxResults : undefined;
+  const jobs: RawJob[] = [];
+  const seenUrls = new Set<string>();
+
+  for (let pageNum = 1; pageNum <= maxPages; pageNum++) {
+    if (signal.aborted) break;
+    if (pageNum > 1) {
+      await politeDelay(delayMs, signal);
+      if (signal.aborted) break;
+    }
+
+    const pageUrl = options.buildUrl(pageNum);
+    const searchPage = await context.newPage();
+    let html: string;
+    let title: string;
+    try {
+      await searchPage.goto(pageUrl, { waitUntil: 'domcontentloaded', timeout: 35_000 });
+      await searchPage.waitForSelector(options.waitSelector, { timeout: 10_000 }).catch(() => {});
+      title = await searchPage.title();
+      html = await searchPage.content();
+    } catch (err) {
+      if (pageNum === 1) throw err;
+      break;
+    } finally {
+      await searchPage.close().catch(() => {});
+    }
+
+    if (signal.aborted) break;
+
+    const challenge = detectChallengePage(html, title);
+    if (challenge) {
+      if (pageNum === 1) {
+        return { blockedMessage: challenge, jobs: [] };
+      }
+      break;
+    }
+
+    const pageJobs = options.parseHtml(html);
+    let added = 0;
+    for (const job of pageJobs) {
+      if (seenUrls.has(job.sourceUrl)) continue;
+      seenUrls.add(job.sourceUrl);
+      jobs.push(job);
+      added++;
+    }
+
+    if (added === 0) break;
+    if (maxResults && jobs.length >= maxResults) break;
+  }
+
+  return {
+    jobs: maxResults ? jobs.slice(0, maxResults) : jobs,
+  };
 }

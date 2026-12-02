@@ -1,6 +1,10 @@
 import * as cheerio from 'cheerio';
 import type { RawJob } from '../../shared/types.js';
-import { detectChallengePage, enrichJobsFromDetailPages, withBrowserContext } from './browser.js';
+import {
+  enrichJobsFromDetailPages,
+  scrapePaginatedBrowserPages,
+  withBrowserContext,
+} from './browser.js';
 import {
   extractJsonLdJobPosting,
   stripHtml,
@@ -14,12 +18,20 @@ export function parseJobStreetHtml(html: string): RawJob[] {
   const seen = new Set<string>();
 
   $('article[data-automation="normalJob"], article[data-testid="job-card"]').each((_, el) => {
-    const titleEl = $(el).find('a[data-automation="jobTitle"], a[href*="/job/"]').first();
-    const href = titleEl.attr('href');
+    const pickNonEmptyLink = (selector: string) =>
+      $(el)
+        .find(selector)
+        .filter((__, a) => $(a).text().trim().length > 0)
+        .first();
+    const jobTitleEl = pickNonEmptyLink('a[data-automation="jobTitle"]');
+    const titleEl = jobTitleEl.length > 0 ? jobTitleEl : pickNonEmptyLink('a[href*="/job/"]');
+    const rawHref = titleEl.attr('href');
     const title = titleEl.text().trim();
-    if (!href || !title) return;
-
-    const sourceUrl = href.startsWith('http') ? href : `https://id.jobstreet.com${href}`;
+    const cleanHref = rawHref?.split('#')[0]?.split('?')[0];
+    if (!cleanHref || !title) return;
+    const sourceUrl = cleanHref.startsWith('http')
+      ? cleanHref
+      : `https://id.jobstreet.com${cleanHref.startsWith('/') ? '' : '/'}${cleanHref}`;
     if (seen.has(sourceUrl)) return;
     seen.add(sourceUrl);
 
@@ -69,31 +81,40 @@ export const jobstreetAdapter: JobSourceAdapter = {
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '');
-      const url = slug
+      const baseUrl = slug
         ? `https://id.jobstreet.com/id/${encodeURIComponent(slug)}-jobs`
         : 'https://id.jobstreet.com/id/jobs';
 
-      return await withBrowserContext(ctx.settings, ctx.signal, async (context) => {
-        const searchPage = await context.newPage();
-        let html: string;
-        let title: string;
-        try {
-          await searchPage.goto(url, { waitUntil: 'domcontentloaded', timeout: 35_000 });
-          await searchPage.waitForSelector('article[data-automation="normalJob"]', { timeout: 10_000 }).catch(() => {});
-          title = await searchPage.title();
-          html = await searchPage.content();
-        } finally {
-          await searchPage.close().catch(() => {});
-        }
+      return await withBrowserContext(
+        ctx.settings,
+        ctx.signal,
+        async (context) => {
+          const { blockedMessage, jobs } = await scrapePaginatedBrowserPages(context, ctx.signal, {
+            maxPages: query.maxPages,
+            maxResults: query.maxResults,
+            waitSelector: 'article[data-automation="normalJob"]',
+            buildUrl: (pageNum) => {
+              const pageUrl = new URL(baseUrl);
+              if (pageNum > 1) pageUrl.searchParams.set('page', String(pageNum));
+              return pageUrl.toString();
+            },
+            parseHtml: parseJobStreetHtml,
+          });
+          if (blockedMessage) {
+            return { source: 'jobstreet', status: 'blocked', jobs: [], message: blockedMessage };
+          }
 
-        const challenge = detectChallengePage(html, title);
-        if (challenge) return { source: 'jobstreet', status: 'blocked', jobs: [], message: challenge };
+          const skipUrls = ctx.getEnrichedUrls?.(jobs.map((j) => j.sourceUrl)) ?? new Set<string>();
+          await enrichJobsFromDetailPages(context, jobs, ctx.signal, parseJobStreetDetailHtml, {
+            skipUrls,
+            maxToEnrich: 60,
+            waitSelector: '[data-automation="jobAdDetails"], [data-testid="job-details"]',
+          });
 
-        const jobs = parseJobStreetHtml(html).slice(0, query.maxResults ?? 20);
-        await enrichJobsFromDetailPages(context, jobs, ctx.signal, parseJobStreetDetailHtml);
-
-        return { source: 'jobstreet', status: 'ok', jobs };
-      });
+          return { source: 'jobstreet', status: 'ok', jobs };
+        },
+        ctx.sharedBrowser
+      );
     } catch (err) {
       return { source: 'jobstreet', status: 'error', jobs: [], message: (err as Error).message };
     }
