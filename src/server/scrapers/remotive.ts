@@ -1,5 +1,5 @@
 import type { RawJob } from '../../shared/types.js';
-import { stripHtml, toIsoOrNull, type JobSourceAdapter } from './types.js';
+import { DEFAULT_USER_AGENT, stripHtml, toIsoOrNull, type JobSourceAdapter } from './types.js';
 
 interface RemotiveResponse {
   jobs?: Array<{
@@ -42,11 +42,12 @@ export const remotiveAdapter: JobSourceAdapter = {
     try {
       const url = new URL('https://remotive.com/api/remote-jobs');
       if (query.query.trim()) url.searchParams.set('search', query.query.trim());
-      url.searchParams.set('limit', String(query.maxResults ?? 40));
+      const limit = Math.min(100, Math.max(40, (query.maxPages ?? 2) * 35));
+      url.searchParams.set('limit', String(limit));
 
       const res = await fetch(url, {
         signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(20_000)]),
-        headers: { 'User-Agent': 'JobRadar/0.1 (local personal job search)' },
+        headers: { 'User-Agent': DEFAULT_USER_AGENT, Accept: 'application/json' },
       });
       if (res.status === 403 || res.status === 429) {
         return { source: 'remotive', status: 'blocked', jobs: [], message: `HTTP ${res.status} rate limited` };

@@ -143,12 +143,64 @@ export function extractJsonLdJobDescription(html: string): string | null {
   return extractJsonLdJobPosting(html)?.description ?? null;
 }
 
-export function toIsoOrNull(raw?: string | null): string | null {
+export function toIsoOrNull(raw?: string | number | null): string | null {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw <= 0) return null;
+    const ms = raw > 1e12 ? raw : raw * 1000;
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
   const ms = Date.parse(trimmed);
   return !Number.isNaN(ms) ? new Date(ms).toISOString() : null;
+}
+
+export class BlockedFeedError extends Error {
+  readonly blocked = true;
+  constructor(message: string) {
+    super(message);
+    this.name = 'BlockedFeedError';
+  }
+}
+
+/**
+ * Fetches a feed URL with optional per-run promise deduplication via `cache`.
+ * Evicts the cache entry if the promise rejects so transient failures can be retried.
+ */
+export async function fetchFeedCached<T>(
+  cache: Map<string, Promise<unknown>> | undefined,
+  key: string,
+  url: string,
+  signal: AbortSignal,
+  parse: (res: Response) => Promise<T>,
+  headers: Record<string, string> = {}
+): Promise<T> {
+  const load = async (): Promise<T> => {
+    const res = await fetch(url, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+      headers: { 'User-Agent': DEFAULT_USER_AGENT, ...headers },
+    });
+    if (res.status === 403 || res.status === 429) {
+      throw new BlockedFeedError(`HTTP ${res.status}`);
+    }
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return parse(res);
+  };
+
+  if (!cache) return load();
+  const existing = cache.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+
+  const promise = load().catch((err) => {
+    if (cache.get(key) === promise) cache.delete(key);
+    throw err;
+  });
+  cache.set(key, promise);
+  return promise;
 }
 
 export function matchesQueryText(text: string, query: string): boolean {

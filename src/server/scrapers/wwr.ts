@@ -1,6 +1,13 @@
 import * as cheerio from 'cheerio';
 import type { RawJob } from '../../shared/types.js';
-import { matchesQueryText, stripHtml, toIsoOrNull, type JobSourceAdapter } from './types.js';
+import {
+  BlockedFeedError,
+  fetchFeedCached,
+  matchesQueryText,
+  stripHtml,
+  toIsoOrNull,
+  type JobSourceAdapter,
+} from './types.js';
 
 export function parseWwrRss(xml: string, query = ''): RawJob[] {
   const $ = cheerio.load(xml, { xmlMode: true });
@@ -43,21 +50,23 @@ export const wwrAdapter: JobSourceAdapter = {
   kind: 'api',
   async search(query, ctx) {
     try {
-      const res = await fetch('https://weworkremotely.com/remote-jobs.rss', {
-        signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(20_000)]),
-        headers: { 'User-Agent': 'JobRadar/0.1 (local personal job search)' },
-      });
-      if (res.status === 403 || res.status === 429) {
-        return { source: 'wwr', status: 'blocked', jobs: [], message: `HTTP ${res.status}` };
-      }
-      if (!res.ok) {
-        return { source: 'wwr', status: 'error', jobs: [], message: `HTTP ${res.status}` };
-      }
-      const xml = await res.text();
+      const xml = await fetchFeedCached<string>(
+        ctx.feedCache,
+        'wwr:rss',
+        'https://weworkremotely.com/remote-jobs.rss',
+        ctx.signal,
+        (res) => res.text()
+      );
       const jobs = parseWwrRss(xml, query.query).slice(0, query.maxResults ?? 40);
       return { source: 'wwr', status: 'ok', jobs };
     } catch (err) {
-      return { source: 'wwr', status: 'error', jobs: [], message: (err as Error).message };
+      const isBlocked = err instanceof BlockedFeedError || Boolean((err as { blocked?: boolean })?.blocked);
+      return {
+        source: 'wwr',
+        status: isBlocked ? 'blocked' : 'error',
+        jobs: [],
+        message: (err as Error).message,
+      };
     }
   },
 };

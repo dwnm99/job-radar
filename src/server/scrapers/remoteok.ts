@@ -1,5 +1,12 @@
 import type { RawJob } from '../../shared/types.js';
-import { matchesQueryText, stripHtml, toIsoOrNull, type JobSourceAdapter } from './types.js';
+import {
+  BlockedFeedError,
+  fetchFeedCached,
+  matchesQueryText,
+  stripHtml,
+  toIsoOrNull,
+  type JobSourceAdapter,
+} from './types.js';
 
 interface RemoteOkItem {
   url?: string;
@@ -50,21 +57,24 @@ export const remoteokAdapter: JobSourceAdapter = {
   kind: 'api',
   async search(query, ctx) {
     try {
-      const res = await fetch('https://remoteok.com/api', {
-        signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(20_000)]),
-        headers: { 'User-Agent': 'JobRadar/0.1 (local personal job search)' },
-      });
-      if (res.status === 403 || res.status === 429) {
-        return { source: 'remoteok', status: 'blocked', jobs: [], message: `HTTP ${res.status}` };
-      }
-      if (!res.ok) {
-        return { source: 'remoteok', status: 'error', jobs: [], message: `HTTP ${res.status}` };
-      }
-      const data = await res.json();
+      const data = await fetchFeedCached<unknown>(
+        ctx.feedCache,
+        'remoteok:feed',
+        'https://remoteok.com/api',
+        ctx.signal,
+        (res) => res.json(),
+        { Accept: 'application/json' }
+      );
       const jobs = parseRemoteOkPayload(data, query.query).slice(0, query.maxResults ?? 40);
       return { source: 'remoteok', status: 'ok', jobs };
     } catch (err) {
-      return { source: 'remoteok', status: 'error', jobs: [], message: (err as Error).message };
+      const isBlocked = err instanceof BlockedFeedError || Boolean((err as { blocked?: boolean })?.blocked);
+      return {
+        source: 'remoteok',
+        status: isBlocked ? 'blocked' : 'error',
+        jobs: [],
+        message: (err as Error).message,
+      };
     }
   },
 };

@@ -1,5 +1,5 @@
 import type { RawJob } from '../../shared/types.js';
-import { decodeHtmlEntities, stripHtml, toIsoOrNull, type JobSourceAdapter } from './types.js';
+import { DEFAULT_USER_AGENT, decodeHtmlEntities, stripHtml, toIsoOrNull, type JobSourceAdapter } from './types.js';
 
 interface JobicyResponse {
   jobs?: Array<{
@@ -48,12 +48,13 @@ export const jobicyAdapter: JobSourceAdapter = {
   async search(query, ctx) {
     try {
       const url = new URL('https://jobicy.com/api/v2/remote-jobs');
-      url.searchParams.set('count', String(Math.min(query.maxResults ?? 40, 50)));
+      const count = Math.min(50, Math.max(30, (query.maxPages ?? 2) * 25));
+      url.searchParams.set('count', String(count));
       if (query.query.trim()) url.searchParams.set('tag', query.query.trim());
 
       const res = await fetch(url, {
         signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(20_000)]),
-        headers: { 'User-Agent': 'JobRadar/0.1 (local personal job search)' },
+        headers: { 'User-Agent': DEFAULT_USER_AGENT, Accept: 'application/json' },
       });
       if (res.status === 403 || res.status === 429) {
         return { source: 'jobicy', status: 'blocked', jobs: [], message: `HTTP ${res.status}` };
