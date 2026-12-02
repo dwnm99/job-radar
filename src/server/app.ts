@@ -5,9 +5,11 @@ import { streamSSE } from 'hono/streaming';
 import { serveStatic } from '@hono/node-server/serve-static';
 import {
   ALL_SOURCES,
+  DEFAULT_LINKEDIN_REGIONS,
   type AppSettings,
   type JobSearchFilters,
   type JobSort,
+  type LinkedInRegion,
   type SavedStatus,
   type SourceId,
   type WorkMode,
@@ -22,6 +24,7 @@ import { analyzeResumeText, rankJobsForResume } from './services/resume-matcher.
 const MAX_RESUME_BYTES = 10 * 1024 * 1024;
 const MAX_POSTED_WITHIN_DAYS = 3650;
 const VALID_SOURCES = new Set<string>(ALL_SOURCES);
+const VALID_LINKEDIN_REGIONS = new Set<string>(DEFAULT_LINKEDIN_REGIONS);
 const VALID_WORK_MODES = new Set<string>(['onsite', 'hybrid', 'remote_country', 'remote_worldwide', 'unknown']);
 const VALID_SAVED_STATUSES = new Set<string>(['saved', 'applied', 'interview', 'rejected']);
 const VALID_SORTS = new Set<string>(['relevance', 'legit', 'newest']);
@@ -104,6 +107,25 @@ function validateSettingsPatch(
       return { ok: false, error: 'watchlistKeywords must be an array of strings' };
     }
     patch.watchlistKeywords = body.watchlistKeywords;
+  }
+  for (const field of ['liveSearchMaxPages', 'updateDbMaxPages'] as const) {
+    const value = body[field];
+    if (value !== undefined) {
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 5) {
+        return { ok: false, error: `${field} must be an integer between 1 and 5` };
+      }
+      patch[field] = value;
+    }
+  }
+  if (body.linkedinRegions !== undefined) {
+    if (
+      !Array.isArray(body.linkedinRegions) ||
+      body.linkedinRegions.length === 0 ||
+      !body.linkedinRegions.every((r) => typeof r === 'string' && VALID_LINKEDIN_REGIONS.has(r))
+    ) {
+      return { ok: false, error: 'linkedinRegions must be a non-empty array of indonesia or worldwide_remote' };
+    }
+    patch.linkedinRegions = Array.from(new Set(body.linkedinRegions)) as LinkedInRegion[];
   }
   return { ok: true, patch };
 }

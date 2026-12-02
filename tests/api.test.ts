@@ -4,7 +4,7 @@ import { createRepositories, type Repositories } from '../src/server/db/reposito
 import { ScrapeCoordinator } from '../src/server/services/scrape-coordinator.js';
 import { createApp } from '../src/server/app.js';
 import type { JobSourceAdapter } from '../src/server/scrapers/types.js';
-import { ALL_SOURCES, SOURCE_META, type ScrapeRun, type SourceId } from '../src/shared/types.js';
+import { ALL_SOURCES, SOURCE_META, type AppSettings, type ScrapeRun, type SourceId } from '../src/shared/types.js';
 
 function makeStubRegistry(
   overrides: Partial<Record<SourceId, JobSourceAdapter['search']>> = {}
@@ -525,6 +525,74 @@ describe('Hono API routes & ScrapeCoordinator', () => {
       expect(res.status).toBe(200);
       await new Promise((r) => setTimeout(r, 200));
       expect(shutdownCalled).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('validates and persists liveSearchMaxPages, updateDbMaxPages, and linkedinRegions via PUT /api/settings', async () => {
+    const { db, app } = setupTestServer();
+    try {
+      const invalidPayloads: unknown[] = [
+        { liveSearchMaxPages: 99 },
+        { liveSearchMaxPages: 0 },
+        { liveSearchMaxPages: 2.5 },
+        { liveSearchMaxPages: '3' },
+        { updateDbMaxPages: 0 },
+        { updateDbMaxPages: 6 },
+        { updateDbMaxPages: 1.5 },
+        { updateDbMaxPages: '2' },
+        { linkedinRegions: [] },
+        { linkedinRegions: ['europe'] },
+        { linkedinRegions: 'indonesia' },
+        { linkedinRegions: [123] },
+      ];
+
+      for (const payload of invalidPayloads) {
+        const res = await app.request('/api/settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        expect(res.status, `expected 400 for ${JSON.stringify(payload)}`).toBe(400);
+      }
+
+      const ok = await app.request('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          liveSearchMaxPages: 3,
+          updateDbMaxPages: 4,
+          linkedinRegions: ['indonesia'],
+        }),
+      });
+      expect(ok.status).toBe(200);
+      const body = (await ok.json()) as { settings: AppSettings };
+      expect(body.settings.liveSearchMaxPages).toBe(3);
+      expect(body.settings.updateDbMaxPages).toBe(4);
+      expect(body.settings.linkedinRegions).toEqual(['indonesia']);
+
+      const deduped = await app.request('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          liveSearchMaxPages: 1,
+          updateDbMaxPages: 5,
+          linkedinRegions: ['indonesia', 'indonesia', 'worldwide_remote'],
+        }),
+      });
+      expect(deduped.status).toBe(200);
+      const dedupedBody = (await deduped.json()) as { settings: AppSettings };
+      expect(dedupedBody.settings.liveSearchMaxPages).toBe(1);
+      expect(dedupedBody.settings.updateDbMaxPages).toBe(5);
+      expect(dedupedBody.settings.linkedinRegions).toEqual(['indonesia', 'worldwide_remote']);
+
+      const persistedRes = await app.request('/api/settings');
+      expect(persistedRes.status).toBe(200);
+      const persisted = (await persistedRes.json()) as { settings: AppSettings };
+      expect(persisted.settings.liveSearchMaxPages).toBe(1);
+      expect(persisted.settings.updateDbMaxPages).toBe(5);
+      expect(persisted.settings.linkedinRegions).toEqual(['indonesia', 'worldwide_remote']);
     } finally {
       db.close();
     }
