@@ -204,6 +204,7 @@ export async function enrichJobsViaHttp(
   if (signal.aborted) return [];
   const skipUrls = options.skipUrls ?? new Set<string>();
   const maxToEnrich = options.maxToEnrich ?? 60;
+  if (maxToEnrich <= 0) return [];
   const concurrency = Math.max(1, options.concurrency ?? 3);
   const delayMs = options.delayMs ?? 250;
   const timeoutMs = options.timeoutMs ?? 12_000;
@@ -250,9 +251,10 @@ export async function enrichJobsViaHttp(
         if (detail.postedAt && !job.postedAt) job.postedAt = detail.postedAt;
       } catch {
         if (!signal.aborted) fallbackNeeded.push(job);
-      }
-      if (delayMs > 0 && queue.length > 0 && !signal.aborted && !rateLimited) {
-        await politeDelay(delayMs, signal);
+      } finally {
+        if (delayMs > 0 && queue.length > 0 && !signal.aborted && !rateLimited) {
+          await politeDelay(delayMs, signal);
+        }
       }
     }
   });

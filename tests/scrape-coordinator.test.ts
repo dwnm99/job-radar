@@ -475,6 +475,59 @@ describe('Browser & HTTP scraper helpers', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it('enrichJobsViaHttp applies politeDelay pacing after non-OK and unparseable responses and returns [] when maxToEnrich <= 0', async () => {
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/403')) return new Response('Forbidden', { status: 403 });
+      if (url.endsWith('/empty')) return new Response('<html></html>', { status: 200 });
+      return new Response('<div>Full description</div>', { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const jobs = [
+      makeJob({ sourceUrl: 'https://example.com/jobs/403' }),
+      makeJob({ sourceUrl: 'https://example.com/jobs/empty' }),
+      makeJob({ sourceUrl: 'https://example.com/jobs/ok' }),
+    ];
+
+    expect(await enrichJobsViaHttp(jobs, new AbortController().signal, () => null, { maxToEnrich: 0 })).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    vi.useFakeTimers();
+    try {
+      const promise = enrichJobsViaHttp(
+        jobs,
+        new AbortController().signal,
+        (html) => (html.includes('Full description') ? { description: 'Full description' } : null),
+        { concurrency: 1, delayMs: 200 }
+      );
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(199);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(199);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+
+      const fallback = await promise;
+      expect(fallback.map((j) => j.sourceUrl)).toEqual([
+        'https://example.com/jobs/403',
+        'https://example.com/jobs/empty',
+      ]);
+      expect(jobs[2]?.description).toBe('Full description');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('politeDelay resolves immediately when aborted', async () => {
     const ac = new AbortController();
     const start = Date.now();
