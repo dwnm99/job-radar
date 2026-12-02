@@ -1,7 +1,7 @@
 import fs from 'node:fs';
-import { chromium, firefox, type Browser, type BrowserContext } from 'playwright-core';
+import { chromium, firefox, type Browser, type BrowserContext, type Page } from 'playwright-core';
 import type { AppSettings, RawJob } from '../../shared/types.js';
-import type { JobDetailEnrichment } from './types.js';
+import { DEFAULT_USER_AGENT, type JobDetailEnrichment } from './types.js';
 
 const CHROME_CANDIDATES = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -34,6 +34,9 @@ export function detectChallengePage(html: string, title = ''): string | null {
   if (/g-recaptcha|h-captcha|verify you are human|are you a robot/i.test(combined)) {
     return 'Blocked by CAPTCHA verification (skipped without bypassing)';
   }
+  if (/authwall|\/uas\/login|sign in to view more jobs|security verification \| linkedin/i.test(combined)) {
+    return 'Blocked by login/authwall prompt (skipped without bypassing)';
+  }
   return null;
 }
 
@@ -60,11 +63,7 @@ function createAbortError(): DOMException {
   return new DOMException('Scrape aborted', 'AbortError');
 }
 
-export async function withBrowserContext<T>(
-  settings: AppSettings,
-  signal: AbortSignal,
-  fn: (context: BrowserContext) => Promise<T>
-): Promise<T> {
+export async function launchSharedBrowser(settings: AppSettings, signal: AbortSignal): Promise<Browser> {
   if (signal.aborted) {
     throw createAbortError();
   }
@@ -73,25 +72,58 @@ export async function withBrowserContext<T>(
     await browser.close().catch(() => {});
     throw createAbortError();
   }
-  const onAbort = () => {
-    void browser.close().catch(() => {});
+  return browser;
+}
+
+export async function withBrowserContext<T>(
+  settings: AppSettings,
+  signal: AbortSignal,
+  fn: (context: BrowserContext) => Promise<T>,
+  sharedBrowser?: Browser
+): Promise<T> {
+  if (signal.aborted) {
+    throw createAbortError();
+  }
+  const ownsBrowser = !sharedBrowser;
+  const browser = sharedBrowser ?? (await launchSharedBrowser(settings, signal));
+  const onBrowserAbort = () => {
+    if (ownsBrowser) void browser.close().catch(() => {});
   };
-  signal.addEventListener('abort', onAbort, { once: true });
+  if (ownsBrowser) {
+    signal.addEventListener('abort', onBrowserAbort, { once: true });
+  }
 
   try {
     const context = await browser.newContext({
       locale: 'id-ID',
-      userAgent:
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      userAgent: DEFAULT_USER_AGENT,
     });
+    let closeContextPromise: Promise<void> | null = null;
+    const closeContext = () => {
+      if (!closeContextPromise) {
+        closeContextPromise = context.close().catch(() => {});
+      }
+      return closeContextPromise;
+    };
+    if (signal.aborted) {
+      await closeContext();
+      throw createAbortError();
+    }
+    const onContextAbort = () => {
+      void closeContext();
+    };
+    signal.addEventListener('abort', onContextAbort, { once: true });
     try {
       return await fn(context);
     } finally {
-      await context.close().catch(() => {});
+      signal.removeEventListener('abort', onContextAbort);
+      await closeContext();
     }
   } finally {
-    signal.removeEventListener('abort', onAbort);
-    await browser.close().catch(() => {});
+    if (ownsBrowser) {
+      signal.removeEventListener('abort', onBrowserAbort);
+      await browser.close().catch(() => {});
+    }
   }
 }
 
@@ -119,22 +151,46 @@ export async function fetchRenderedHtml(
   });
 }
 
+export interface BrowserEnrichOptions {
+  skipUrls?: Set<string>;
+  maxToEnrich?: number;
+  concurrency?: number;
+  waitSelector?: string;
+  timeoutMs?: number;
+}
+
 export async function enrichJobsFromDetailPages(
   context: BrowserContext,
   jobs: RawJob[],
   signal: AbortSignal,
   parseDetail: (html: string) => JobDetailEnrichment | null,
-  maxToEnrich = 15
+  optionsOrMax: number | BrowserEnrichOptions = 60
 ): Promise<void> {
-  // ponytail: enrich up to 15 detail pages per source with 3 concurrent tabs to keep local scrape latency fast
-  const queue = jobs.slice(0, maxToEnrich);
-  const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+  const opts: BrowserEnrichOptions =
+    typeof optionsOrMax === 'number' ? { maxToEnrich: optionsOrMax } : optionsOrMax;
+  const skipUrls = opts.skipUrls ?? new Set<string>();
+  const maxToEnrich = opts.maxToEnrich ?? 60;
+  const concurrency = Math.max(1, opts.concurrency ?? 3);
+  const timeoutMs = opts.timeoutMs ?? 15_000;
+
+  // ponytail: cap un-cached browser detail fetches at 60 per query with 3 concurrent tabs to keep personal-PC RAM bounded
+  if (signal.aborted || maxToEnrich <= 0) return;
+  const queue = jobs.filter((j) => !skipUrls.has(j.sourceUrl)).slice(0, maxToEnrich);
+  if (queue.length === 0) return;
+
+  const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
     while (queue.length > 0 && !signal.aborted) {
       const job = queue.shift();
       if (!job) break;
-      const detailPage = await context.newPage();
+      let detailPage: Page | undefined;
       try {
-        await detailPage.goto(job.sourceUrl, { waitUntil: 'domcontentloaded', timeout: 14_000 });
+        detailPage = await context.newPage();
+        await detailPage.goto(job.sourceUrl, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+        if (signal.aborted) break;
+        if (opts.waitSelector) {
+          await detailPage.waitForSelector(opts.waitSelector, { timeout: 6_000 }).catch(() => {});
+          if (signal.aborted) break;
+        }
         const detailHtml = await detailPage.content();
         const detailTitle = await detailPage.title();
         if (detectChallengePage(detailHtml, detailTitle)) continue;
@@ -147,7 +203,7 @@ export async function enrichJobsFromDetailPages(
       } catch {
         // Keep card summary fallback when an individual detail page times out or errors
       } finally {
-        await detailPage.close().catch(() => {});
+        await detailPage?.close().catch(() => {});
       }
     }
   });

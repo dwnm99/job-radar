@@ -1,8 +1,11 @@
+import type { Browser } from 'playwright-core';
 import type { Repositories } from '../db/repositories.js';
+import { launchSharedBrowser } from '../scrapers/browser.js';
 import type { JobSourceAdapter } from '../scrapers/types.js';
-import type { ScrapeRun, SourceId, SourceRunSummary } from '../../shared/types.js';
+import type { AppSettings, ScrapeRun, SourceId, SourceRunSummary } from '../../shared/types.js';
 
 type Listener = (run: ScrapeRun) => void;
+export type BrowserLauncher = (settings: AppSettings, signal: AbortSignal) => Promise<Browser>;
 
 export class ScrapeConflictError extends Error {
   constructor(message = 'A scrape run is already in progress. Cancel it or wait for it to finish.') {
@@ -19,7 +22,8 @@ export class ScrapeCoordinator {
 
   constructor(
     private readonly repos: Repositories,
-    private readonly registry: Record<SourceId, JobSourceAdapter>
+    private readonly registry: Record<SourceId, JobSourceAdapter>,
+    private readonly browserLauncher: BrowserLauncher = launchSharedBrowser
   ) {}
 
   getActiveRun(): ScrapeRun | null {
@@ -141,13 +145,34 @@ export class ScrapeCoordinator {
     ac: AbortController
   ): Promise<void> {
     const { signal } = ac;
+    let sharedBrowser: Browser | undefined;
+    let closeBrowserPromise: Promise<void> | null = null;
+    const closeSharedBrowser = (): Promise<void> => {
+      if (!sharedBrowser) return Promise.resolve();
+      if (!closeBrowserPromise) {
+        const browserToClose = sharedBrowser;
+        closeBrowserPromise = browserToClose.close().catch(() => {});
+      }
+      return closeBrowserPromise;
+    };
+    const onAbort = () => {
+      void closeSharedBrowser();
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
 
-    const runOneSource = async (summary: SourceRunSummary, settings: ReturnType<Repositories['getSettings']>) => {
+    const runOneSource = async (
+      summary: SourceRunSummary,
+      settings: AppSettings,
+      maxPages: number,
+      feedCache: Map<string, Promise<unknown>>,
+      getEnrichedUrls: (urls: string[]) => Set<string>
+    ) => {
       if (signal.aborted || run.status !== 'running') return;
       summary.status = 'running';
       this.emit(run);
 
       const adapter = this.registry[summary.source];
+      const maxResults = Math.max(30, maxPages * 30);
       let totalFound = 0;
       let totalInserted = 0;
       let finalStatus: SourceRunSummary['status'] = 'ok';
@@ -156,7 +181,16 @@ export class ScrapeCoordinator {
       for (const q of queries) {
         if (signal.aborted || run.status !== 'running') return;
         try {
-          const result = await adapter.search({ query: q, location, maxResults: 30 }, { settings, signal });
+          const result = await adapter.search(
+            { query: q, location, maxPages, maxResults },
+            {
+              settings,
+              signal,
+              sharedBrowser: adapter.kind === 'browser' ? sharedBrowser : undefined,
+              getEnrichedUrls,
+              feedCache,
+            }
+          );
           if (signal.aborted || run.status !== 'running') return;
           if (result.status === 'blocked') {
             finalStatus = 'blocked';
@@ -191,21 +225,60 @@ export class ScrapeCoordinator {
 
     try {
       const settings = this.repos.getSettings();
+      const maxPages = run.triggerType === 'update_db' ? settings.updateDbMaxPages : settings.liveSearchMaxPages;
+      const feedCache = new Map<string, Promise<unknown>>();
+      const getEnrichedUrls = (urls: string[]) => this.repos.getEnrichedUrls(urls);
+
       const apiSources = run.sources.filter((s) => this.registry[s.source].kind === 'api');
       const browserSources = run.sources.filter((s) => this.registry[s.source].kind === 'browser');
 
       // Run fast API adapters in parallel alongside browser adapters capped at concurrency 2
-      const apiPromise = Promise.all(apiSources.map((s) => runOneSource(s, settings)));
+      const apiPromise = Promise.all(
+        apiSources.map((s) => runOneSource(s, settings, maxPages, feedCache, getEnrichedUrls))
+      );
       const browserPromise = (async () => {
-        const queue = [...browserSources];
-        const workers = Array.from({ length: Math.min(2, queue.length) }, async () => {
-          while (queue.length > 0 && !signal.aborted && run.status === 'running') {
-            const next = queue.shift();
-            if (next) await runOneSource(next, settings);
+        if (browserSources.length === 0 || signal.aborted || run.status !== 'running') {
+          return;
+        }
+        try {
+          const launched = await this.browserLauncher(settings, signal);
+          if (signal.aborted || run.status !== 'running') {
+            await launched.close().catch(() => {});
+            return;
           }
-        });
-        await Promise.all(workers);
+          sharedBrowser = launched;
+        } catch (err) {
+          if (signal.aborted || run.status !== 'running') {
+            return;
+          }
+          const message = err instanceof Error ? err.message : String(err);
+          for (const sourceSummary of browserSources) {
+            sourceSummary.status = 'error';
+            sourceSummary.found = 0;
+            sourceSummary.inserted = 0;
+            sourceSummary.message = message;
+          }
+          this.emit(run);
+          return;
+        }
+
+        try {
+          const queue = [...browserSources];
+          const workers = Array.from({ length: Math.min(2, queue.length) }, async () => {
+            while (queue.length > 0 && !signal.aborted && run.status === 'running') {
+              const next = queue.shift();
+              if (next) await runOneSource(next, settings, maxPages, feedCache, getEnrichedUrls);
+            }
+          });
+          await Promise.all(workers);
+        } finally {
+          await closeSharedBrowser();
+        }
       })();
+
+      // Prevent unhandledRejection if one branch settles with an error after Promise.all already rejected
+      apiPromise.catch(() => {});
+      browserPromise.catch(() => {});
 
       await Promise.all([apiPromise, browserPromise]);
 
@@ -215,10 +288,13 @@ export class ScrapeCoordinator {
     } catch {
       const wasAborted = signal.aborted;
       ac.abort();
+      await closeSharedBrowser();
       if (!wasAborted) {
         this.finishRun(run, 'failed');
       }
     } finally {
+      signal.removeEventListener('abort', onAbort);
+      await closeSharedBrowser();
       this.clearActiveRun(run.id);
     }
   }

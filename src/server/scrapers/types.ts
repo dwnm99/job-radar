@@ -1,15 +1,23 @@
 import * as cheerio from 'cheerio';
+import type { Browser } from 'playwright-core';
 import type { AppSettings, RawJob, SourceId } from '../../shared/types.js';
+
+export const DEFAULT_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 export interface ScrapeQuery {
   query: string;
   location?: string;
   maxResults?: number;
+  maxPages?: number;
 }
 
 export interface AdapterContext {
   settings: AppSettings;
   signal: AbortSignal;
+  sharedBrowser?: Browser;
+  getEnrichedUrls?: (urls: string[]) => Set<string>;
+  feedCache?: Map<string, Promise<unknown>>;
 }
 
 export interface AdapterResult {
@@ -155,4 +163,100 @@ export function matchesQueryText(text: string, query: string): boolean {
     const suffix = /[a-z0-9]$/.test(tok) ? '\\b' : '(?:$|\\s|[.,;)])';
     return new RegExp(`${prefix}${escaped}${suffix}`, 'i').test(hay);
   });
+}
+
+export function politeDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onAbort = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      resolve();
+    };
+    timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export interface HttpEnrichOptions {
+  skipUrls?: Set<string>;
+  maxToEnrich?: number;
+  concurrency?: number;
+  delayMs?: number;
+  timeoutMs?: number;
+  headers?: Record<string, string>;
+}
+
+/**
+ * Fetches detail pages over plain HTTP for jobs not already enriched in SQLite.
+ * Stops early if a host responds with HTTP 429/999 rate-limiting.
+ * Returns the subset of jobs whose HTTP fetch failed/blocked so callers may optionally fall back to Playwright.
+ */
+export async function enrichJobsViaHttp(
+  jobs: RawJob[],
+  signal: AbortSignal,
+  parseDetail: (html: string) => JobDetailEnrichment | null,
+  options: HttpEnrichOptions = {}
+): Promise<RawJob[]> {
+  if (signal.aborted) return [];
+  const skipUrls = options.skipUrls ?? new Set<string>();
+  const maxToEnrich = options.maxToEnrich ?? 60;
+  const concurrency = Math.max(1, options.concurrency ?? 3);
+  const delayMs = options.delayMs ?? 250;
+  const timeoutMs = options.timeoutMs ?? 12_000;
+
+  const candidates = jobs.filter((j) => !skipUrls.has(j.sourceUrl)).slice(0, maxToEnrich);
+  if (candidates.length === 0) return [];
+
+  const queue = [...candidates];
+  const fallbackNeeded: RawJob[] = [];
+  let rateLimited = false;
+
+  const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async (_, workerIdx) => {
+    if (workerIdx > 0 && delayMs > 0) {
+      await politeDelay(workerIdx * Math.floor(delayMs / 2), signal);
+    }
+    while (queue.length > 0 && !signal.aborted && !rateLimited) {
+      const job = queue.shift();
+      if (!job) break;
+      try {
+        const res = await fetch(job.sourceUrl, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+          headers: {
+            'User-Agent': DEFAULT_USER_AGENT,
+            'Accept-Language': 'en-US,en;q=0.9,id;q=0.8',
+            ...(options.headers ?? {}),
+          },
+        });
+        if (res.status === 429 || res.status === 999) {
+          rateLimited = true;
+          break;
+        }
+        if (!res.ok) {
+          fallbackNeeded.push(job);
+          continue;
+        }
+        const html = await res.text();
+        const detail = parseDetail(html);
+        if (!detail || (!detail.description && !detail.company && !detail.postedAt)) {
+          fallbackNeeded.push(job);
+          continue;
+        }
+        if (detail.description) job.description = detail.description;
+        if (detail.company) job.company = detail.company;
+        if (detail.postedAt && !job.postedAt) job.postedAt = detail.postedAt;
+      } catch {
+        if (!signal.aborted) fallbackNeeded.push(job);
+      }
+      if (delayMs > 0 && queue.length > 0 && !signal.aborted && !rateLimited) {
+        await politeDelay(delayMs, signal);
+      }
+    }
+  });
+
+  await Promise.all(workers);
+  return fallbackNeeded;
 }
