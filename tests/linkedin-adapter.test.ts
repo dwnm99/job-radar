@@ -110,15 +110,18 @@ describe('LinkedIn public adapter parsers and target builder', () => {
     expect(jobs[0]?.postedAt).toBe('2026-11-25T00:00:00.000Z');
   });
 
-  it('extracts job ID from link href when URN is missing and deduplicates duplicate cards', () => {
+  it('extracts job ID from link href when URN is missing, ignores non-jobPosting URNs, and deduplicates duplicate cards', () => {
     const html = `
       <div class="base-search-card">
+        <div data-entity-urn="urn:li:company:88888888"></div>
         <a class="base-card__full-link" href="https://www.linkedin.com/jobs/view/backend-engineer-123456789?position=1"></a>
         <h3 class="base-search-card__title">  Backend   Engineer </h3>
         <h4 class="base-search-card__subtitle"> Acme &amp; Co </h4>
         <span class="job-search-card__location">Bandung</span>
       </div>
-      <div class="base-search-card" data-entity-urn="urn:li:jobPosting:123456789">
+      <div class="base-search-card">
+        <span data-entity-urn="urn:li:company:99999999"></span>
+        <span data-entity-urn="urn:li:jobPosting:123456789"></span>
         <h3 class="base-search-card__title">Backend Engineer</h3>
       </div>
     `;
@@ -127,6 +130,23 @@ describe('LinkedIn public adapter parsers and target builder', () => {
     expect(jobs[0]?.sourceUrl).toBe('https://www.linkedin.com/jobs/view/123456789');
     expect(jobs[0]?.title).toBe('Backend Engineer');
     expect(jobs[0]?.company).toBe('Acme & Co');
+  });
+
+  it('does not let a nested non-job data-entity-urn override the /jobs/view/<id> job ID', () => {
+    const html = `
+      <div class="base-search-card">
+        <a class="base-card__full-link" href="https://www.linkedin.com/jobs/view/data-engineer-555666777?position=1"></a>
+        <h3 class="base-search-card__title">Data Engineer</h3>
+        <h4 class="base-search-card__subtitle">
+          <a data-entity-urn="urn:li:company:12345">Acme Corp</a>
+        </h4>
+        <span class="job-search-card__location">Jakarta</span>
+      </div>
+    `;
+    const jobs = parseLinkedInSearchHtml(html, false);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.sourceUrl).toBe('https://www.linkedin.com/jobs/view/555666777');
+    expect(jobs[0]?.company).toBe('Acme Corp');
   });
 
   it('marks worldwide remote pass listings with workModeHint remote_worldwide', () => {
@@ -407,7 +427,9 @@ describe('linkedinAdapter.search with mocked fetch', () => {
     expect(res.jobs[0]?.sourceUrl).toBe('https://www.linkedin.com/jobs/view/3000001');
     expect(res.jobs[0]?.description).toContain('Page 1 Analyst at PT Page One');
     expect(res.message).toContain('429');
-    // Should not proceed to Worldwide search pass after page 2 rate limit
+    // Should not proceed to Worldwide search pass or detail enrichment after page-2 rate limit
+    expect(requestedUrls).toHaveLength(2);
+    expect(requestedUrls.some((u) => u.includes('/jobs/view/'))).toBe(false);
     expect(requestedUrls.some((u) => u.includes('f_WT=2'))).toBe(false);
   });
 

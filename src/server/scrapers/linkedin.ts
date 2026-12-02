@@ -61,13 +61,12 @@ export function parseLinkedInSearchHtml(html: string, forceWorldwideRemote = fal
 
   $('.base-search-card, .job-search-card').each((_, el) => {
     const card = $(el);
-    const urn = (
-      card.attr('data-entity-urn') ||
-      card.find('[data-entity-urn]').first().attr('data-entity-urn') ||
-      ''
-    ).trim();
+    const cardUrn = (card.attr('data-entity-urn') || '').trim();
+    const urn = /urn:li:jobPosting:/i.test(cardUrn)
+      ? cardUrn
+      : (card.find('[data-entity-urn*="jobPosting"]').first().attr('data-entity-urn') || '').trim();
     const linkHref = card.find('a.base-card__full-link, a[href*="/jobs/view/"]').first().attr('href') || '';
-    const idMatch = urn.match(/(\d+)$/) || linkHref.match(/(\d{6,})(?:\/|\?|#|$)/);
+    const idMatch = urn.match(/urn:li:jobPosting:(\d+)/i) || linkHref.match(/(\d{6,})(?:\/|\?|#|$)/);
     const jobId = idMatch?.[1];
     if (!jobId) return;
 
@@ -207,7 +206,7 @@ export const linkedinAdapter: JobSourceAdapter = {
         }
       }
 
-      if (allJobs.length > 0 && !ctx.signal.aborted) {
+      if (allJobs.length > 0 && !stopSearching && !ctx.signal.aborted) {
         const skipUrls = ctx.getEnrichedUrls?.(allJobs.map((j) => j.sourceUrl)) ?? new Set<string>();
         // ponytail: enrich up to 25 new LinkedIn detail pages per query at concurrency 2 with 450ms pacing to avoid 429s
         await enrichJobsViaHttp(allJobs, ctx.signal, parseLinkedInDetailHtml, {
