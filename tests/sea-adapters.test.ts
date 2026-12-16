@@ -102,8 +102,8 @@ describe('SEA & Indonesian Phase 2 adapters', () => {
     expect(detail?.description).toContain('Responsible for data pipelines');
   });
 
-  it('registers all 14 adapters in ADAPTER_REGISTRY with matching kinds', () => {
-    expect(Object.keys(ADAPTER_REGISTRY)).toHaveLength(14);
+  it('registers all 15 adapters in ADAPTER_REGISTRY with matching kinds', () => {
+    expect(Object.keys(ADAPTER_REGISTRY)).toHaveLength(15);
     for (const id of ALL_SOURCES) {
       const adapter = ADAPTER_REGISTRY[id];
       expect(adapter).toBeDefined();

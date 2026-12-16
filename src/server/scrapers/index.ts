@@ -7,6 +7,7 @@ import { deallsAdapter } from './dealls.js';
 import { kitalulusAdapter } from './kitalulus.js';
 import { techinasiaAdapter } from './techinasia.js';
 import { linkedinAdapter } from './linkedin.js';
+import { baytAdapter } from './bayt.js';
 import { himalayasAdapter } from './himalayas.js';
 import { arbeitnowAdapter } from './arbeitnow.js';
 import { workingnomadsAdapter } from './workingnomads.js';
@@ -23,6 +24,7 @@ export const ADAPTER_REGISTRY: Record<SourceId, JobSourceAdapter> = {
   kitalulus: kitalulusAdapter,
   techinasia: techinasiaAdapter,
   linkedin: linkedinAdapter,
+  bayt: baytAdapter,
   himalayas: himalayasAdapter,
   arbeitnow: arbeitnowAdapter,
   workingnomads: workingnomadsAdapter,

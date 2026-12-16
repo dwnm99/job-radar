@@ -6,6 +6,7 @@ export type SourceId =
   | 'kitalulus'
   | 'techinasia'
   | 'linkedin'
+  | 'bayt'
   | 'himalayas'
   | 'arbeitnow'
   | 'workingnomads'
@@ -33,6 +34,7 @@ export const ALL_SOURCES: readonly SourceId[] = [
   'kitalulus',
   'techinasia',
   'linkedin',
+  'bayt',
   'himalayas',
   'arbeitnow',
   'workingnomads',
@@ -55,6 +57,7 @@ export const SOURCE_META: Record<
   kitalulus: { label: 'KitaLulus', kind: 'browser', region: 'Indonesia' },
   techinasia: { label: 'Tech in Asia', kind: 'api', region: 'Multi-Region' },
   linkedin: { label: 'LinkedIn', kind: 'api', region: 'Multi-Region' },
+  bayt: { label: 'Bayt', kind: 'browser', region: 'Multi-Region' },
   himalayas: { label: 'Himalayas', kind: 'api', region: 'Global Remote' },
   arbeitnow: { label: 'Arbeitnow', kind: 'api', region: 'Global Remote' },
   workingnomads: { label: 'Working Nomads', kind: 'api', region: 'Global Remote' },

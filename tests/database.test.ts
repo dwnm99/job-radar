@@ -86,7 +86,7 @@ describe('SQLite repositories', () => {
     const repos = createRepositories(db);
 
     const initial = repos.getSettings();
-    expect(initial.enabledSources).toHaveLength(14);
+    expect(initial.enabledSources).toHaveLength(15);
 
     const updated = repos.updateSettings({ browser: 'firefox', headless: false });
     expect(updated.browser).toBe('firefox');
@@ -305,6 +305,7 @@ describe('SQLite repositories', () => {
       expect(migrated.linkedinRegions).toEqual(['indonesia', 'worldwide_remote']);
       // Newly introduced Phase 2 sources are auto-enabled
       expect(migrated.enabledSources).toContain('linkedin');
+      expect(migrated.enabledSources).toContain('bayt');
       expect(migrated.enabledSources).toContain('himalayas');
       expect(migrated.enabledSources).toContain('techinasia');
       expect(migrated.enabledSources).toContain('kitalulus');
