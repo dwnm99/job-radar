@@ -333,8 +333,7 @@ internal static class JobRadarLauncher
         {
             ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", "/c npm start > \"data\\server.log\" 2>&1");
             psi.WorkingDirectory = appDir;
-            psi.UseShellExecute = false;
-            psi.CreateNoWindow = true;
+            psi.UseShellExecute = true;
             psi.WindowStyle = ProcessWindowStyle.Hidden;
             return Process.Start(psi) != null;
         }
