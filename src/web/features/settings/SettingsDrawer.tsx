@@ -303,7 +303,7 @@ export function SettingsDrawer({
         >
           <div className="font-semibold">Local Server</div>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            Stop the background Job Radar server cleanly. Double-click <code>Start Job Radar.vbs</code> whenever you want to launch it again.
+            Stop the background Job Radar server cleanly. Double-click <code>Job Radar.exe</code> whenever you want to launch it again.
           </p>
           <button
             type="button"
