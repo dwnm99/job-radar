@@ -14,7 +14,7 @@ const SOURCE_GROUPS: { title: string; sources: readonly SourceId[] }[] = [
   },
   {
     title: 'Global & Multi-Region',
-    sources: ['linkedin', 'himalayas', 'arbeitnow', 'workingnomads', 'remotive', 'remoteok', 'jobicy', 'wwr'],
+    sources: ['linkedin', 'bayt', 'himalayas', 'arbeitnow', 'workingnomads', 'remotive', 'remoteok', 'jobicy', 'wwr'],
   },
 ];
 
