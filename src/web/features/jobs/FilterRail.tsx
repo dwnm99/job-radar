@@ -68,6 +68,11 @@ export function FilterRail({ filters, onChange, onReset }: FilterRailProps) {
           <option value="Worldwide">Worldwide</option>
           <option value="Singapore">Singapore</option>
           <option value="Malaysia">Malaysia</option>
+          <option value="United Arab Emirates">United Arab Emirates</option>
+          <option value="Saudi Arabia">Saudi Arabia</option>
+          <option value="Qatar">Qatar</option>
+          <option value="Kuwait">Kuwait</option>
+          <option value="Egypt">Egypt</option>
           <option value="United States">United States</option>
           <option value="Australia">Australia</option>
           <option value="Europe">Europe</option>

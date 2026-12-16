@@ -50,6 +50,29 @@ describe('normalizeWorkModeAndLocation', () => {
     });
     expect(res).toEqual({ workMode: 'onsite', city: 'Bandung', country: 'Indonesia' });
   });
+
+  it('detects MENA cities and countries accurately', () => {
+    expect(normalizeWorkModeAndLocation({ locationRaw: 'Dubai, United Arab Emirates' })).toEqual({
+      workMode: 'onsite',
+      city: 'Dubai',
+      country: 'United Arab Emirates',
+    });
+    expect(normalizeWorkModeAndLocation({ locationRaw: 'Riyadh, Saudi Arabia (Hybrid)' })).toEqual({
+      workMode: 'hybrid',
+      city: 'Riyadh',
+      country: 'Saudi Arabia',
+    });
+    expect(normalizeWorkModeAndLocation({ locationRaw: 'Remote - Qatar' })).toEqual({
+      workMode: 'remote_country',
+      city: null,
+      country: 'Qatar',
+    });
+    expect(normalizeWorkModeAndLocation({ locationRaw: 'Cairo, Egypt' })).toEqual({
+      workMode: 'onsite',
+      city: 'Cairo',
+      country: 'Egypt',
+    });
+  });
 });
 
 describe('parseSalaryRange', () => {
@@ -81,6 +104,34 @@ describe('parseSalaryRange', () => {
 
   it('returns nulls for unparseable text', () => {
     expect(parseSalaryRange('Competitive')).toEqual({ min: null, max: null, currency: null });
+  });
+
+  it('parses MENA currency salary ranges (AED, SAR, QAR, KWD, EGP)', () => {
+    expect(parseSalaryRange('AED 15,000 - 20,000 / month')).toEqual({
+      min: 15_000,
+      max: 20_000,
+      currency: 'AED',
+    });
+    expect(parseSalaryRange('SAR 12k - 18k')).toEqual({
+      min: 12_000,
+      max: 18_000,
+      currency: 'SAR',
+    });
+    expect(parseSalaryRange('QAR 10,000')).toEqual({
+      min: 10_000,
+      max: 10_000,
+      currency: 'QAR',
+    });
+    expect(parseSalaryRange('KWD 1,200 - 1,800')).toEqual({
+      min: 1_200,
+      max: 1_800,
+      currency: 'KWD',
+    });
+    expect(parseSalaryRange('EGP 25,000 - 35,000')).toEqual({
+      min: 25_000,
+      max: 35_000,
+      currency: 'EGP',
+    });
   });
 });
 

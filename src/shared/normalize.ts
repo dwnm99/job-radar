@@ -21,10 +21,41 @@ const ID_CITY_ALIASES: Array<[RegExp, string]> = [
   [/\b(balikpapan|samarinda)\b/i, 'Kalimantan Timur'],
 ];
 
+const MENA_CITY_ALIASES: Array<[RegExp, string, string]> = [
+  [/\b(dubai)\b/i, 'Dubai', 'United Arab Emirates'],
+  [/\b(abu dhabi)\b/i, 'Abu Dhabi', 'United Arab Emirates'],
+  [/\b(sharjah)\b/i, 'Sharjah', 'United Arab Emirates'],
+  [/\b(riyadh)\b/i, 'Riyadh', 'Saudi Arabia'],
+  [/\b(jeddah)\b/i, 'Jeddah', 'Saudi Arabia'],
+  [/\b(dammam|khobar|al khobar)\b/i, 'Dammam', 'Saudi Arabia'],
+  [/\b(doha)\b/i, 'Doha', 'Qatar'],
+  [/\b(kuwait city)\b/i, 'Kuwait City', 'Kuwait'],
+  [/\b(manama)\b/i, 'Manama', 'Bahrain'],
+  [/\b(muscat)\b/i, 'Muscat', 'Oman'],
+  [/\b(cairo|giza)\b/i, 'Cairo', 'Egypt'],
+  [/\b(alexandria)\b/i, 'Alexandria', 'Egypt'],
+  [/\b(amman)\b/i, 'Amman', 'Jordan'],
+  [/\b(beirut)\b/i, 'Beirut', 'Lebanon'],
+  [/\b(casablanca)\b/i, 'Casablanca', 'Morocco'],
+  [/\b(rabat)\b/i, 'Rabat', 'Morocco'],
+];
+
 const COUNTRY_PATTERNS: Array<[RegExp, string]> = [
   [/\b(indonesia|idn)\b/i, 'Indonesia'],
   [/\b(singapore|sgp)\b/i, 'Singapore'],
   [/\b(malaysia|kuala lumpur)\b/i, 'Malaysia'],
+  [/\b(united arab emirates|u\.a\.e\.?|uae|dubai|abu dhabi|sharjah)\b/i, 'United Arab Emirates'],
+  [/\b(saudi arabia|ksa|riyadh|jeddah|dammam)\b/i, 'Saudi Arabia'],
+  [/\b(qatar|doha)\b/i, 'Qatar'],
+  [/\b(kuwait)\b/i, 'Kuwait'],
+  [/\b(bahrain|manama)\b/i, 'Bahrain'],
+  [/\b(oman|muscat)\b/i, 'Oman'],
+  [/\b(egypt|cairo|alexandria)\b/i, 'Egypt'],
+  [/\b(jordan|amman)\b/i, 'Jordan'],
+  [/\b(lebanon|beirut)\b/i, 'Lebanon'],
+  [/\b(morocco|casablanca|rabat)\b/i, 'Morocco'],
+  [/\b(india|bengaluru|bangalore|mumbai|hyderabad|delhi)\b/i, 'India'],
+  [/\b(pakistan|karachi|lahore|islamabad)\b/i, 'Pakistan'],
   [/\b(united states|usa|us only|u\.s\.)\b/i, 'United States'],
   [/\b(united kingdom|uk only|london)\b/i, 'United Kingdom'],
   [/\b(australia|sydney|melbourne)\b/i, 'Australia'],
@@ -68,6 +99,16 @@ export function normalizeWorkModeAndLocation(input: {
       city = normalizedCity;
       country = 'Indonesia';
       break;
+    }
+  }
+
+  if (!city) {
+    for (const [pattern, normalizedCity, normalizedCountry] of MENA_CITY_ALIASES) {
+      if (pattern.test(loc)) {
+        city = normalizedCity;
+        country = normalizedCountry;
+        break;
+      }
     }
   }
 
@@ -132,6 +173,13 @@ export function parseSalaryRange(text?: string | null): {
   else if (/\bsgd\b|s\$/i.test(cleaned)) currency = 'SGD';
   else if (/\beur\b|€/i.test(cleaned)) currency = 'EUR';
   else if (/\bgbp\b|£/i.test(cleaned)) currency = 'GBP';
+  else if (/\baed\b/i.test(cleaned)) currency = 'AED';
+  else if (/\bsar\b/i.test(cleaned)) currency = 'SAR';
+  else if (/\bqar\b/i.test(cleaned)) currency = 'QAR';
+  else if (/\bkwd\b/i.test(cleaned)) currency = 'KWD';
+  else if (/\bbhd\b/i.test(cleaned)) currency = 'BHD';
+  else if (/\bomr\b/i.test(cleaned)) currency = 'OMR';
+  else if (/\begp\b/i.test(cleaned)) currency = 'EGP';
   else if (/\busd\b|\$/i.test(cleaned)) currency = 'USD';
 
   const hasJuta = /(?:\d|\b)(?:juta|jt)\b/i.test(cleaned);
