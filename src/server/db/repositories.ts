@@ -619,7 +619,7 @@ export function createRepositories(db: DatabaseSync) {
       const placeholders = chunk.map(() => '?').join(', ');
       const rows = db
         .prepare(
-          `SELECT source_url FROM jobs WHERE source_url IN (${placeholders}) AND length(trim(description)) >= 250`
+          `SELECT source_url FROM jobs WHERE source_url IN (${placeholders}) AND length(trim(description)) >= 250 AND company_normalized != 'unknown'`
         )
         .all(...chunk) as Array<{ source_url: string }>;
       for (const row of rows) {

@@ -102,7 +102,105 @@ describe('Bayt.com HTML & detail parsers', () => {
     expect(jobs[0]?.description).toContain('distributed Node.js APIs');
   });
 
-  it('extracts detail description from JSON-LD and falls back to DOM container', () => {
+  it('parses current Bayt search card markup (company link without href, Confidential Company, jb-label-* tags, epoch date, AI summary)', () => {
+    const html = `
+      <ul>
+        <li data-js-job="" data-job-id="75707686">
+          <div class="row is-m no-wrap v-align-center">
+            <img class="jb-logo" alt="Vodafone logo" title="Vodafone" />
+            <div class="u-flex t-small u-stretch p10l">
+              <div class="u-stretch">
+                <h2 class="t-large-d t-small m0t m5b t-break">
+                  <a href="/en/great-britain-uk/jobs/vodafonethree-2027-level-6-data-scientist-apprenticeship-75707686/">VodafoneThree 2027 Level 6 Data Scientist Apprenticeship</a>
+                </h2>
+                <div class="job-company-location-wrapper">
+                  <div><a class="t-default" target="_blank" rel="nofollow">Vodafone</a></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="jb-descr m10t t-small t-break">
+            <span class="t-ai t-bold"><i class="icon is-18 is-bayt-ai"></i> Summary: </span>
+            Embark on an exciting career as a Level 6 Data Scientist Apprentice at VodafoneThree.
+          </div>
+          <div class="jb-tags m10t">
+            <dl class="dlist">
+              <dt class="p0 m20r jb-label-location job-company-location-wrapper"><i class="icon is-location"></i> <a class="t-default"><span>Newbury</span></a>, <a class="t-default"><span>Great Britain (UK)</span></a></dt>
+            </dl>
+          </div>
+          <div class="jb-footer">
+            <div class="jb-date col p0x p0t t-mute">
+              <span id="jb-date-75707686" class="p0x t-small m10r t-bold t-mute" data-automation-id="job-active-date" data-automation-jobactivedate="1797897600">Yesterday</span>
+            </div>
+          </div>
+        </li>
+        <li data-js-job="" data-job-id="5518083">
+          <h2><a href="/en/uae/jobs/staff-engineer-5518083/">Staff Engineer Data Solutions</a></h2>
+          <div class="job-company-location-wrapper">
+            <div><a class="t-default" href="/en/company/questhiring-2256474/">Questhiring</a></div>
+          </div>
+          <div class="jb-descr">
+            <span class="t-ai t-bold">Summary: </span>
+            Build analytics platforms across UAE.
+          </div>
+          <div class="jb-tags">
+            <dl>
+              <dt class="jb-label-location job-company-location-wrapper"><a class="t-default"><span>Dubai</span></a>, <a class="t-default"><span>UAE</span></a></dt>
+              <dt class="jb-label-remote">Hybrid</dt>
+              <dt class="jb-label-salary">AED 29,380 - AED 33,053</dt>
+              <dt class="jb-label-careerlevel">Management · 9-15 Years of Experience</dt>
+            </dl>
+          </div>
+          <div class="jb-date t-mute">
+            <span class="t-small t-mute" data-automation-id="job-active-date">30+ days ago</span>
+          </div>
+        </li>
+        <li data-js-job="" data-job-id="5501944">
+          <h2><a href="/en/saudi-arabia/jobs/data-scientist-5501944/">Data Scientist</a></h2>
+          <div class="job-company-location-wrapper">
+            <div>Confidential Company</div>
+          </div>
+          <div class="jb-descr">Lead ML initiatives in Riyadh.</div>
+          <div class="jb-date t-mute">
+            <span class="t-small t-mute" data-automation-id="job-active-date">Yesterday</span>
+          </div>
+        </li>
+      </ul>
+    `;
+
+    const jobs = parseBaytHtml(html);
+    expect(jobs).toHaveLength(3);
+
+    expect(jobs[0]).toMatchObject({
+      source: 'bayt',
+      sourceUrl:
+        'https://www.bayt.com/en/great-britain-uk/jobs/vodafonethree-2027-level-6-data-scientist-apprenticeship-75707686/',
+      title: 'VodafoneThree 2027 Level 6 Data Scientist Apprenticeship',
+      company: 'Vodafone',
+      locationRaw: 'Newbury, Great Britain (UK)',
+      description: 'Embark on an exciting career as a Level 6 Data Scientist Apprentice at VodafoneThree.',
+      postedAt: new Date(1797897600 * 1000).toISOString(),
+    });
+
+    expect(jobs[1]).toMatchObject({
+      company: 'Questhiring',
+      locationRaw: 'Dubai, UAE',
+      workModeHint: 'hybrid',
+      salaryText: 'AED 29,380 - AED 33,053',
+      tags: ['Hybrid', 'Management · 9-15 Years of Experience'],
+      description: 'Build analytics platforms across UAE.',
+    });
+    expect(jobs[1]?.postedAt).not.toBeNull();
+
+    // Missing location must not fall back to date text ("Yesterday")
+    expect(jobs[2]).toMatchObject({
+      company: 'Confidential Company',
+      locationRaw: 'International',
+      description: 'Lead ML initiatives in Riyadh.',
+    });
+  });
+
+  it('extracts detail description from JSON-LD and falls back to headed sections or DOM container', () => {
     const jsonLdHtml = `
       <html><head>
         <script type="application/ld+json">
@@ -126,6 +224,34 @@ describe('Bayt.com HTML & detail parsers', () => {
     expect(parseBaytDetailHtml(domOnlyHtml)).toEqual({
       description: 'Lead product analytics for regional e-commerce teams.',
     });
+
+    const headedDetailHtml = `
+      <html><body>
+        <main>
+          <div class="card">
+            <h1 class="t-break">VodafoneThree 2027 Level 6 Data Scientist Apprenticeship</h1>
+            <a href="/en/company/vodafone-123/">Vodafone</a>
+            <div class="card-content">
+              <h2>Job description</h2>
+              <p><strong>Location:</strong> Newbury office + Hybrid*</p>
+              <p><strong>Salary:</strong> £27,571 per year, plus annual performance bonus and VodafoneThree benefits</p>
+              <p><strong>Working Hours:</strong> Full time, 37.5 hours per week - Monday to Friday</p>
+            </div>
+            <div class="card-content">
+              <h2>Skills</h2>
+              <ul><li>Python and SQL fundamentals</li><li>Statistical modeling</li></ul>
+            </div>
+          </div>
+        </main>
+      </body></html>
+    `;
+    const parsedHeaded = parseBaytDetailHtml(headedDetailHtml);
+    expect(parsedHeaded?.company).toBe('Vodafone');
+    expect(parsedHeaded?.description).toContain('## Job description');
+    expect(parsedHeaded?.description).toContain('Newbury office + Hybrid*');
+    expect(parsedHeaded?.description).toContain('£27,571 per year');
+    expect(parsedHeaded?.description).toContain('## Skills');
+    expect(parsedHeaded?.description).toContain('Python and SQL fundamentals');
   });
 });
 

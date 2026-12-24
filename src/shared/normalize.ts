@@ -57,7 +57,7 @@ const COUNTRY_PATTERNS: Array<[RegExp, string]> = [
   [/\b(india|bengaluru|bangalore|mumbai|hyderabad|delhi)\b/i, 'India'],
   [/\b(pakistan|karachi|lahore|islamabad)\b/i, 'Pakistan'],
   [/\b(united states|usa|us only|u\.s\.)\b/i, 'United States'],
-  [/\b(united kingdom|uk only|london)\b/i, 'United Kingdom'],
+  [/\b(united kingdom|great britain|uk only|uk|london)\b/i, 'United Kingdom'],
   [/\b(australia|sydney|melbourne)\b/i, 'Australia'],
   [/\b(germany|berlin|munich)\b/i, 'Germany'],
   [/\b(netherlands|amsterdam)\b/i, 'Netherlands'],

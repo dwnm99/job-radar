@@ -178,8 +178,11 @@ export async function enrichJobsFromDetailPages(
   const queue = jobs.filter((j) => !skipUrls.has(j.sourceUrl)).slice(0, maxToEnrich);
   if (queue.length === 0) return;
 
+  let consecutiveChallenges = 0;
+  let challengeBailout = false;
+
   const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
-    while (queue.length > 0 && !signal.aborted) {
+    while (queue.length > 0 && !signal.aborted && !challengeBailout) {
       const job = queue.shift();
       if (!job) break;
       let detailPage: Page | undefined;
@@ -187,14 +190,28 @@ export async function enrichJobsFromDetailPages(
         detailPage = await context.newPage();
         await detailPage.goto(job.sourceUrl, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
         if (signal.aborted) break;
+
+        // Fail fast on obvious challenge pages (e.g. Cloudflare "Just a moment...") before waiting on waitSelector
+        const initialTitle = await detailPage.title().catch(() => '');
+        if (detectChallengePage('', initialTitle)) {
+          consecutiveChallenges += 1;
+          if (consecutiveChallenges >= 3) challengeBailout = true;
+          continue;
+        }
+
         if (opts.waitSelector) {
           await detailPage.waitForSelector(opts.waitSelector, { timeout: 6_000 }).catch(() => {});
           if (signal.aborted) break;
         }
         const detailHtml = await detailPage.content();
         const detailTitle = await detailPage.title();
-        if (detectChallengePage(detailHtml, detailTitle)) continue;
+        if (detectChallengePage(detailHtml, detailTitle)) {
+          consecutiveChallenges += 1;
+          if (consecutiveChallenges >= 3) challengeBailout = true;
+          continue;
+        }
 
+        consecutiveChallenges = 0;
         const detail = parseDetail(detailHtml);
         if (!detail) continue;
         if (detail.description) job.description = detail.description;
