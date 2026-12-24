@@ -184,7 +184,7 @@ export function App() {
           </div>
           <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
             The local Job Radar server has shut down cleanly. You can close this tab now, or double-click{' '}
-            <strong>Job Radar.exe</strong> whenever you want to run it again.
+            <strong>Job Radar.exe</strong> (Windows) / <strong>Job Radar.command</strong> (macOS) whenever you want to run it again.
           </p>
         </div>
       </div>

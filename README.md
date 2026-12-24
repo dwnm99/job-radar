@@ -5,10 +5,14 @@ Local-first web dashboard for discovering legitimate job vacancies across Indone
 ## Prerequisites & Easy Install
 
 1. **Node.js 24+** (uses built-in `node:sqlite`):
-   - **Installer (easiest):** Download and run the Windows installer for **v24+** from https://nodejs.org (keep the default options so `npm` is added to `PATH`).
-   - **One-line Windows command (PowerShell):**
+   - **Installer (easiest):** Download and run the installer for **v24+** from https://nodejs.org (on Windows, keep the default options so `npm` is added to `PATH`).
+   - **Windows (PowerShell):**
      ```powershell
      winget install OpenJS.NodeJS
+     ```
+   - **macOS (Homebrew):**
+     ```bash
+     brew install node
      ```
 2. **Google Chrome or Mozilla Firefox** — installed locally for browser-scraped job boards (Glints, JobStreet, Kalibrr, Dealls, KitaLulus, Bayt.com).
 
@@ -19,6 +23,15 @@ After installing Node.js 24+, download or clone this repository and double-click
 - **First run:** Automatically checks Node.js 24+, runs `npm install` and `npm run build` in a progress window, starts the server silently in the background, and opens the dashboard in your default browser.
 - **Subsequent runs:** Launches silently with no console window and automatically rebuilds the dashboard if `dist/web` is missing or older than `src/`.
 - **Windows SmartScreen (first click only):** Because `Job Radar.exe` is an unsigned executable downloaded from GitHub, Windows may display *"Windows protected your PC"*. Click **More info → Run anyway** (or inspect `launcher/JobRadarLauncher.cs` and compile it yourself with `npm run build:exe`).
+- **Stopping the server:** Open **Settings (gear icon) → Stop Server** inside the dashboard.
+
+## macOS One-Click Launch (`Job Radar.command`)
+
+After installing Node.js 24+, download or clone this repository and double-click **`Job Radar.command`** (keep it inside the `job-radar` folder; right-click → *Make Alias* and drag the alias to your Desktop or Dock if you want a shortcut):
+
+- **First run:** Automatically checks Node.js 24+ (including Homebrew, `nvm`, `fnm`, `volta`, `asdf`, and `mise` paths), runs `npm install` and `npm run build` in Terminal, starts the server in the background, and opens the dashboard in your default browser.
+- **Subsequent runs:** Automatically rebuilds the dashboard if `dist/web` is missing or older than `src/`, or immediately opens the dashboard if the server is already running. You can close the Terminal window once the dashboard opens.
+- **macOS Gatekeeper / permissions (if downloaded as a ZIP):** If macOS says the file cannot be opened or lacks execute permissions, right-click **`Job Radar.command` → Open** once, or run `chmod +x "Job Radar.command"` in Terminal.
 - **Stopping the server:** Open **Settings (gear icon) → Stop Server** inside the dashboard.
 
 ## Manual CLI Setup & Run
